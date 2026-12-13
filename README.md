@@ -2,7 +2,7 @@
   <img src="docs/media/tilde.svg" width="100%" alt="Tilde">
 </p>
 
-<h3 align="center">按住波浪键，说说你想在 Minecraft 里做什么。</h3>
+<h3 align="center">波浪</h3>
 
 <p align="center">
   <b>Minecraft Java 26.2</b>　·　Fabric　·　Java 25　·　DeepSeek
@@ -37,7 +37,7 @@ Tilde 是一个能在游戏里执行操作的中文 AI 助手。你可以打字�
 
 这是 DeepSeek 在测试存档里做出的两次选择。装备进了背包，需要自己穿上。换个模型、存档或问法，结果可能不同。
 
-<sub>以上画面均取自 Minecraft Java 26.2 开发客户端。演示用脚本输入文字并逐条点击允许，模型生成命令，游戏实际执行。动图加快了播放速度。演示没有使用麦克风。</sub>
+
 
 ## 安装
 
