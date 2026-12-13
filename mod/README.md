@@ -1,6 +1,6 @@
 # Tilde 使用手册
 
-[← 项目首页](../README.md) · [下载 JAR](https://github.com/cokice/tilde-mc/releases/latest) · [架构与开发](../docs/DESIGN.md)
+[← 项目首页](../README.md) · [下载 JAR](https://github.com/cokice/tilde-mc/releases/latest) · [架构与开发](../docs/DESIGN.md) · [非商用许可与署名](../README.md#使用许可)
 
 ## 安装
 
@@ -11,7 +11,7 @@
 
 旧版 AI Bridge 用户请先移走旧 JAR。若已有 `ai-bridge/config.json` 或 `ai-bridge/memory/`，且尚未建立 `tilde/config.json`，Tilde 会继续使用原目录。此时请将下文的数据目录 `tilde/` 理解为 `ai-bridge/`。不会自行复制密钥，也不会导入旧聊天日志。
 
-分享给别人时只发 jar，不要发 `tilde` 文件夹（里面有你的密钥）。
+非商用分享时，直接分发官方 JAR 即可，其中已包含许可和署名。修改后再分发也要保留 [NOTICE](../NOTICE) 中的署名行，并附上[许可](../LICENSE)或其官方链接。不要发送 `tilde` 文件夹，里面可能有你的密钥。
 
 ## 游戏里怎么用
 

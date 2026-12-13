@@ -7,7 +7,7 @@
 	"authors": [
 		"cokice"
 	],
-	"license": "CC0-1.0",
+	"license": "PolyForm-Noncommercial-1.0.0",
 	"environment": "*",
 	"entrypoints": {
 		"main": [

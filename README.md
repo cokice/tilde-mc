@@ -13,6 +13,7 @@
   <a href="#安装">安装</a>　·　
   <a href="mod/README.md">使用手册</a>　·　
   <a href="docs/DESIGN.md">开发指南</a>　·　
+  <a href="#使用许可">非商用许可</a>　·　
   <a href="README.en.md">English</a>
 </p>
 
@@ -79,6 +80,18 @@ cd mod
 
 Windows PowerShell 下使用 `.\gradlew.bat build`。测试会随构建执行，JAR 在 `mod/build/libs/`。普通构建不需要 API 密钥或麦克风。
 
-[架构与测试](docs/DESIGN.md)　·　[提交问题](https://github.com/cokice/tilde-mc/issues)　·　[CC0 1.0](LICENSE)
+[架构与测试](docs/DESIGN.md)　·　[提交问题](https://github.com/cokice/tilde-mc/issues)
+
+## 使用许可
+
+**非商用可自由使用、修改和分享，分发时请保留署名。** Tilde 采用 [PolyForm Noncommercial 1.0.0](LICENSE)，无需公开修改后的源码。
+
+分发源码、修改版、JAR 或包含 Tilde 的整合包时，请一并提供许可全文或[官方链接](https://polyformproject.org/licenses/noncommercial/1.0.0)，并原样保留 [NOTICE](NOTICE) 中的署名行。
+
+> Required Notice: Tilde by cokice (https://github.com/cokice/tilde-mc)
+
+官方 JAR 已包含许可和署名。商业用途需另获授权。许可对教育机构、慈善组织等另有规定，具体以许可原文为准。
+
+新许可适用于自 v0.1.8 起新增和修改中受版权保护的部分。[v0.1.7 已按 CC0 1.0 发布的内容](https://github.com/cokice/tilde-mc/blob/v0.1.7/LICENSE) 仍可按原条款使用。
 
 <sub>独立社区项目，与 Mojang 和 Microsoft 无隶属关系。Minecraft 及游戏画面中的第三方素材归各自权利人所有。</sub>

@@ -43,6 +43,7 @@ tasks.withType(JavaCompile).configureEach {
 
 jar {
 	from('../LICENSE') { rename { 'LICENSE_Tilde' } }
+	from('../NOTICE') { rename { 'NOTICE_Tilde' } }
 }
 
 java {

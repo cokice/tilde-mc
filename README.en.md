@@ -1,7 +1,7 @@
 <p align="center"><img src="docs/media/tilde.svg" width="100%" alt="Tilde"></p>
 
 <h3 align="center">Ask your Minecraft world to do something. Check what actually changed.</h3>
-<p align="center"><a href="https://github.com/cokice/tilde-mc/releases/latest"><b>Download Tilde</b></a> · <a href="README.md">简体中文</a> · <a href="docs/DESIGN.md">Developer guide (Chinese)</a></p>
+<p align="center"><a href="https://github.com/cokice/tilde-mc/releases/latest"><b>Download Tilde</b></a> · <a href="README.md">简体中文</a> · <a href="docs/DESIGN.md">Developer guide (Chinese)</a> · <a href="#license">Noncommercial license</a></p>
 
 Tilde is a Fabric mod for Minecraft Java 26.2. It uses DeepSeek to turn text or voice input into actions in your world. It can inspect your inventory, look up loaded recipes and mod commands, and check proposals against the game's own command parser. The panel and assistant replies are currently in **Simplified Chinese**.
 
@@ -35,6 +35,16 @@ With empty inventories and no prior conversation, we asked twice. DeepSeek selec
 
 From the repository root, run `cd mod` and then `./gradlew build` (PowerShell: `.\gradlew.bat build`) with JDK 25. The JAR is in `mod/build/libs/`. Unit tests run without a key or microphone.
 
-[CC0 1.0](LICENSE) applies to original project contributions. Third-party materials retain their respective terms.
+## License
+
+You may use, modify and share Tilde for noncommercial purposes under [PolyForm Noncommercial 1.0.0](LICENSE). You do not have to publish your changes.
+
+When distributing covered source code, forks, JARs or modpacks, include the license text or [its URL](https://polyformproject.org/licenses/noncommercial/1.0.0) and keep this line from [NOTICE](NOTICE) intact.
+
+> Required Notice: Tilde by cokice (https://github.com/cokice/tilde-mc)
+
+The official JAR includes both files. Commercial use requires separate permission. See the license for specific permissions for educational institutions, charities and other listed organizations.
+
+This applies to copyrightable additions and changes from v0.1.8 onward. Material already published under [CC0 1.0 in v0.1.7](https://github.com/cokice/tilde-mc/blob/v0.1.7/LICENSE) remains available on those terms. Third-party materials retain their respective terms.
 
 Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.
