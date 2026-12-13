@@ -1,0 +1,42 @@
+{
+	"schemaVersion": 1,
+	"id": "tilde",
+	"version": "${version}",
+	"name": "Tilde",
+	"description": "A Chinese-language Minecraft assistant powered by DeepSeek. Type or speak to inspect your world, check commands and make changes in-game.",
+	"authors": [
+		"cokice"
+	],
+	"license": "CC0-1.0",
+	"environment": "*",
+	"entrypoints": {
+		"main": [
+			"io.github.cokice.tilde.Tilde"
+		],
+		"client": [
+			"io.github.cokice.tilde.client.TildeClient"
+		]
+	},
+	"depends": {
+		"fabricloader": ">=0.19.3",
+		"minecraft": "~26.2",
+		"java": ">=25",
+		"fabric-api": "*"
+	},
+	"mixins": [
+		"tilde.mixins.json",
+		{
+			"config": "tilde.client.mixins.json",
+			"environment": "client"
+		}
+	],
+	"contact": {
+		"homepage": "https://github.com/cokice/tilde-mc",
+		"sources": "https://github.com/cokice/tilde-mc",
+		"issues": "https://github.com/cokice/tilde-mc/issues"
+	},
+	"icon": "assets/tilde/icon.png",
+	"breaks": {
+		"ai_bridge": "*"
+	}
+}

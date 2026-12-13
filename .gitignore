@@ -1,0 +1,21 @@
+# 密钥与本地配置
+.env
+.env.*
+/.idea/
+/.vscode/
+**/run/
+**/saves/
+**/logs/
+**/ai-bridge/
+/tilde/
+/mod/tilde/
+**/tilde/config.json
+**/tilde/token
+**/tilde/backups/
+**/tilde/memory/
+**/tilde/*.jsonl
+*.jfr
+*.hprof
+__pycache__/
+*.pyc
+.venv/

@@ -1,0 +1,15 @@
+{
+	"required": true,
+	"package": "io.github.cokice.tilde.client.mixin",
+	"compatibilityLevel": "JAVA_25",
+	"client": [
+		"ChatComponentMixin",
+		"MultiLineEditBoxAccessor"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	},
+	"overwrites": {
+		"requireAnnotations": true
+	}
+}

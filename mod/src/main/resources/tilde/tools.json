@@ -1,0 +1,366 @@
+[
+ {
+  "name": "search",
+  "description": "按中文名、英文名或 id 查物品/方块/附魔/实体/效果/生物群系/命令，返回准确 id 和关键属性（附魔最高等级、方块状态取值、命令用法）。不确定名字时先用它，不要凭记忆。",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "query": {
+     "type": "string",
+     "description": "例如 '锋利'、'oak stairs'、'fill'。指定 mod 时可省略以列出所有匹配项，否则必填。"
+    },
+    "type": {
+     "type": "string",
+     "enum": [
+      "item",
+      "block",
+      "enchantment",
+      "entity_type",
+      "mob_effect",
+      "biome",
+      "command"
+     ]
+    },
+    "mod": {
+     "type": "string",
+     "description": "按 mod id 筛选命令，或按命名空间筛选游戏内容。列出命令用 mod 和 type=command。"
+    },
+    "offset": {
+     "type": "integer",
+     "description": "下一页传上次的 next_offset",
+     "minimum": 0
+    },
+    "limit": {
+     "type": "integer",
+     "default": 8,
+     "minimum": 1,
+     "maximum": 20
+    }
+   }
+  }
+ },
+ {
+  "name": "mod_info",
+  "description": "浏览服务端模组。不传参数列出已安装的模组。指定 mod 查看版本、简介、速查卡主题、注册数量、配方类型和命令清单。指定 command 分页看完整命令树（含参数类型、示例、重定向）。recent_forms 是当前版本执行过的用法，不代表本次已经成功。",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "mod": {
+     "type": "string",
+     "description": "模组 id，例如 worldedit"
+    },
+    "command": {
+     "type": "string",
+     "description": "只填命令名（如 //replace 或 /time），不要带参数。"
+    },
+    "offset": {
+     "type": "integer",
+     "minimum": 0,
+     "description": "下一页保持其他参数不变，传上次的 next_offset"
+    },
+    "limit": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 20,
+     "default": 20
+    }
+   }
+  }
+ },
+ {
+  "name": "recipes",
+  "description": "查游戏实际加载的配方（含 mod 和数据包的）：mode=craft 看怎么做出这个物品，mode=usage 看它能用来做什么。问合成、烧炼、怎么做时先查，不要凭记忆。",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "item": {
+     "type": "string",
+     "description": "物品 id 或中文名，例如 minecraft:diamond_sword、钻石剑"
+    },
+    "mode": {
+     "type": "string",
+     "enum": [
+      "craft",
+      "usage"
+     ],
+     "default": "craft"
+    },
+    "limit": {
+     "type": "integer",
+     "default": 5
+    }
+   },
+   "required": [
+    "item"
+   ]
+  }
+ },
+ {
+  "name": "suggest",
+  "description": "像聊天栏 Tab 一样补全。查看下一个参数时保留末尾空格，例如 'time set '。每页最多 40 项。",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "command": {
+     "type": "string"
+    },
+    "offset": {
+     "type": "integer",
+     "minimum": 0,
+     "description": "下一页传上次的 next_offset"
+    }
+   },
+   "required": [
+    "command"
+   ]
+  }
+ },
+ {
+  "name": "check",
+  "description": "用游戏自己的解析器检查命令，不执行。返回对错、出错位置和修改建议，以及这条命令执行时是否需要用户确认。",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "command": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "command"
+   ]
+  }
+ },
+ {
+  "name": "run",
+  "description": "以玩家身份执行一条命令（~ 坐标相对玩家）。会自动先检查，不通过不执行；危险命令会先问用户。返回游戏反馈；改了方块会返回 undo_id。",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "command": {
+     "type": "string"
+    },
+    "reason": {
+     "type": "string",
+     "description": "一句话说明为什么执行，用户确认时会看到"
+    }
+   },
+   "required": [
+    "command",
+    "reason"
+   ]
+  }
+ },
+ {
+  "name": "inspect",
+  "description": "读取游戏里的实际状态（只读）。kind=player：位置、朝向、背包（含附魔）；block：某格方块状态；box：区域方块统计（mode=list 给逐格）；entities：用选择器查实体。改变世界后用它核对结果。",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "kind": {
+     "type": "string",
+     "enum": [
+      "player",
+      "block",
+      "box",
+      "entities"
+     ]
+    },
+    "pos": {
+     "type": "array",
+     "items": {
+      "type": "integer"
+     },
+     "minItems": 3,
+     "maxItems": 3,
+     "description": "kind=block 时的坐标"
+    },
+    "from": {
+     "type": "array",
+     "items": {
+      "type": "integer"
+     },
+     "minItems": 3,
+     "maxItems": 3,
+     "description": "kind=box 的一角"
+    },
+    "to": {
+     "type": "array",
+     "items": {
+      "type": "integer"
+     },
+     "minItems": 3,
+     "maxItems": 3,
+     "description": "kind=box 的另一角（最多 32768 格）"
+    },
+    "mode": {
+     "type": "string",
+     "enum": [
+      "stats",
+      "list"
+     ]
+    },
+    "selector": {
+     "type": "string",
+     "description": "kind=entities，例如 @e[type=cow,distance=..20]"
+    },
+    "limit": {
+     "type": "integer"
+    },
+    "nbt": {
+     "type": "boolean",
+     "description": "kind=entities 时是否附带完整 NBT"
+    },
+    "dimension": {
+     "type": "string",
+     "description": "例如 minecraft:the_nether；默认玩家所在维度"
+    }
+   },
+   "required": [
+    "kind"
+   ]
+  }
+ },
+ {
+  "name": "write_datapack",
+  "description": "写入或更新数据包 ai_<namespace>（在当前存档的 datapacks 目录），然后自动重载并返回函数加载错误。路径相对数据包根目录，例如 data/<ns>/function/give.mcfunction（function 是单数）。pack.mcmeta 不写会自动生成。",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "namespace": {
+     "type": "string",
+     "description": "小写字母数字，包目录名会是 ai_<namespace>"
+    },
+    "files": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "string"
+     },
+     "description": "{相对路径: 文件内容}"
+    }
+   },
+   "required": [
+    "namespace",
+    "files"
+   ]
+  }
+ },
+ {
+  "name": "read_notes",
+  "description": "读速查卡：version_fixes（新版本写法纠正，写物品组件/数据包前必看）、mods/<modid>（mod 命令用法和坑）。不带 topic 返回主题列表。",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "topic": {
+     "type": "string"
+    }
+   }
+  }
+ },
+ {
+  "name": "undo",
+  "description": "撤销某次 run 对方块的修改（用 run 返回的 undo_id）。WorldEdit 的修改请用 run('//undo')。",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "undo_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "undo_id"
+   ]
+  }
+ },
+ {
+  "name": "remember",
+  "description": "长期记住一个地点（本存档）或玩家偏好（所有存档）。只在玩家明确要求“记住…”“以后都…”时使用。地点不给 pos 时记玩家当前位置。",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "kind": {
+     "type": "string",
+     "enum": [
+      "place",
+      "preference"
+     ]
+    },
+    "name": {
+     "type": "string",
+     "description": "kind=place：地点名，例如 家、农场；同名会更新"
+    },
+    "text": {
+     "type": "string",
+     "description": "kind=preference：偏好原文，例如 附魔默认都给满级"
+    },
+    "pos": {
+     "type": "array",
+     "items": {
+      "type": "integer"
+     },
+     "minItems": 3,
+     "maxItems": 3,
+     "description": "kind=place：坐标；不填用玩家当前位置"
+    },
+    "dimension": {
+     "type": "string",
+     "description": "kind=place：维度，不填用玩家当前维度"
+    },
+    "size": {
+     "type": "array",
+     "items": {
+      "type": "integer"
+     },
+     "minItems": 3,
+     "maxItems": 3,
+     "description": "kind=place：建筑大小（可选）"
+    },
+    "note": {
+     "type": "string",
+     "description": "kind=place：备注，例如 正门朝东"
+    }
+   },
+   "required": [
+    "kind"
+   ]
+  }
+ },
+ {
+  "name": "recall",
+  "description": "查长期记忆，包含地点、偏好、纠错、当前版本的模组命令用法（mod_command，可用 mod id 筛选）。",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "kind": {
+     "type": "string",
+     "enum": [
+      "place",
+      "preference",
+      "correction",
+      "mod_command",
+      "all"
+     ]
+    },
+    "query": {
+     "type": "string",
+     "description": "按名字或内容筛选"
+    }
+   }
+  }
+ },
+ {
+  "name": "forget",
+  "description": "删除一条长期记忆（id 来自 recall 或系统提示）。玩家要求忘掉时使用。",
+  "parameters": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string",
+     "description": "例如 p3、f1、c12"
+    }
+   },
+   "required": [
+    "id"
+   ]
+  }
+ }
+]
