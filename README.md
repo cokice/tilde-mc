@@ -11,6 +11,7 @@
 <p align="center">
   <a href="https://github.com/cokice/tilde-mc/releases/latest"><b>下载模组</b></a>　·　
   <a href="#安装">安装</a>　·　
+  <a href="#agent-架构">Agent 架构</a>　·　
   <a href="mod/README.md">使用手册</a>　·　
   <a href="docs/DESIGN.md">开发指南</a>　·　
   <a href="#使用许可">非商用许可</a>　·　
@@ -37,7 +38,13 @@ Tilde 是一个能在游戏里执行操作的中文 AI 助手。你可以打字�
 
 这是 DeepSeek 在测试存档里做出的两次选择。装备进了背包，需要自己穿上。换个模型、存档或问法，结果可能不同。
 
+## Agent 架构
 
+![玩家请求通过权限检查后，AgentSession 把上下文交给 DeepSeek。模型可以直接回答，也可以调用工具。查询结果、执行反馈和错误都会回到会话，供模型决定下一步。](docs/media/agent.svg)
+
+**DeepSeek 选择下一步，Minecraft 判断命令能否执行。** 即使在单人世界，权限检查和工具调用也由游戏的集成服务端处理。
+
+日落演示里的 `time set sunset` 通过了语法检查，执行时才报错。模型拿到这条反馈后，就能在同一次请求里查补全、改参数、再试一次。你可以用 `/ai stop` 中止后续步骤。[查看模块分工和源码](docs/DESIGN.md#一条请求经过哪些地方)
 
 ## 安装
 
@@ -81,6 +88,10 @@ cd mod
 Windows PowerShell 下使用 `.\gradlew.bat build`。测试会随构建执行，JAR 在 `mod/build/libs/`。普通构建不需要 API 密钥或麦克风。
 
 [架构与测试](docs/DESIGN.md)　·　[提交问题](https://github.com/cokice/tilde-mc/issues)
+
+## 社区
+
+Tilde 认可 [LINUX DO 社区](https://linux.do/)，感谢佬友们分享技术经验。
 
 ## 使用许可
 

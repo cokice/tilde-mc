@@ -1,0 +1,122 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="800" viewBox="0 0 1120 800"
+     role="img" aria-labelledby="title desc" lang="zh-CN">
+  <title id="title">Tilde Agent 请求与工具调用流程</title>
+  <desc id="desc">通过权限检查后，服务端会话把上下文发给 DeepSeek。没有工具调用时，回答直接返回玩家。有工具调用时，ToolRunner 查询世界、读写记忆或处理命令。命令须经检查，按需确认并备份后才执行。工具结果或错误写回会话，供下一轮模型调用使用。</desc>
+  <defs>
+    <style>
+      .canvas { fill: #fff }
+      .scope { fill: #f6f8fb; stroke: #c3cfde; stroke-width: 1.6; stroke-dasharray: 7 6 }
+      .node, .decision, .result, .agent { stroke-width: 2 }
+      .node { fill: #fff; stroke: #a4b4ca }
+      .agent { fill: #eef5ff; stroke: #5484d8 }
+      .decision { fill: #f1f4ff; stroke: #7489ce }
+      .result { fill: #edfaf6; stroke: #389d86 }
+      .edge, .loop { fill: none; stroke-width: 2.6; stroke-linejoin: round; marker-end: url(#arrow) }
+      .edge { stroke: #526782 }
+      .loop { stroke: #148572; marker-end: url(#back) }
+      .edge-tip { fill: #526782 }
+      .loop-tip { fill: #148572 }
+      text { font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; text-anchor: middle; fill: #182c47; font-size: 24px; font-weight: 600 }
+      .note, .label { fill: #475e79; font-weight: 400; font-size: 20px }
+      .label { font-weight: 600 }
+      .blue { fill: #2359ab }
+      .green { fill: #076e5b }
+      @media (prefers-color-scheme: dark) {
+        .canvas { fill: #0d1117 }
+        .scope { fill: #121b27; stroke: #42556d }
+        .node { fill: #182332; stroke: #526780 }
+        .agent { fill: #142b48; stroke: #568bd6 }
+        .decision { fill: #222d4c; stroke: #7b92da }
+        .result { fill: #102e2b; stroke: #379884 }
+        .edge { stroke: #91a6bd }
+        .edge-tip { fill: #91a6bd }
+        .loop { stroke: #58c8ac }
+        .loop-tip { fill: #58c8ac }
+        text { fill: #eef4fc }
+        .note, .label { fill: #b9cadf }
+        .blue { fill: #97c3ff }
+        .green { fill: #7de3cc }
+      }
+    </style>
+    <marker id="arrow" markerUnits="userSpaceOnUse" markerWidth="13" markerHeight="12" refX="12" refY="6" orient="auto">
+      <path class="edge-tip" d="M0 0 13 6 0 12Z"/>
+    </marker>
+    <marker id="back" markerUnits="userSpaceOnUse" markerWidth="13" markerHeight="12" refX="12" refY="6" orient="auto">
+      <path class="loop-tip" d="M0 0 13 6 0 12Z"/>
+    </marker>
+  </defs>
+  <rect width="1120" height="800" class="canvas"/>
+
+  <!-- Request and inference -->
+  <rect class="node" x="32" y="28" width="260" height="96" rx="12"/>
+  <text x="162" y="68">玩家请求</text>
+  <text class="note" x="162" y="101">文字输入或语音转写</text>
+  <path class="edge" d="M293 76H397"/>
+  <text class="label" x="346" y="61">权限校验</text>
+
+  <rect class="agent" x="400" y="28" width="280" height="96" rx="12"/>
+  <text class="blue" x="540" y="68">AgentSession</text>
+  <text class="note" x="540" y="101">玩家状态、对话与记忆</text>
+  <path class="edge" d="M681 76H785"/>
+  <text class="label" x="734" y="61">上下文</text>
+
+  <rect class="agent" x="788" y="28" width="260" height="96" rx="12"/>
+  <text class="blue" x="918" y="68">DeepSeek</text>
+  <text class="note" x="918" y="101">生成回答或工具调用</text>
+  <path class="edge" d="M918 125V206Q918 218 906 218H688"/>
+
+  <!-- A response with no tool calls ends this turn. -->
+  <path class="decision" d="M540 150 685 218 540 286 395 218Z"/>
+  <text class="blue" x="540" y="226">有工具调用？</text>
+  <path class="edge" d="M394 218H295"/>
+  <text class="label" x="345" y="204">否</text>
+  <rect class="result" x="32" y="170" width="260" height="96" rx="12"/>
+  <text class="green" x="162" y="210">回复玩家</text>
+  <text class="note" x="162" y="243">面板流式显示回答</text>
+
+  <!-- Representative tool paths. All tool results rejoin the same conversation. -->
+  <rect class="scope" x="32" y="336" width="1016" height="338" rx="16"/>
+  <rect class="canvas" x="58" y="318" width="166" height="36" rx="6"/>
+  <text x="141" y="344">ToolRunner</text>
+  <path class="edge" d="M540 287V399"/>
+  <path class="edge" d="M540 369H201Q189 369 189 381V426"/>
+  <circle class="edge-tip" cx="540" cy="369" r="5"/>
+  <text class="label" x="565" y="319">是</text>
+
+  <rect class="node" x="66" y="429" width="246" height="184" rx="12"/>
+  <text x="189" y="468">查询世界</text>
+  <text class="note" x="189" y="499">背包、配方与模组</text>
+  <path class="scope" d="M90 521H288"/>
+  <text x="189" y="558">读写记忆</text>
+  <text class="note" x="189" y="589">地点、偏好与纠错记录</text>
+  <path class="edge" d="M189 614V711"/>
+
+  <rect class="node" x="416" y="402" width="248" height="92" rx="12"/>
+  <text x="540" y="441">检查命令</text>
+  <text class="note" x="540" y="473">调用游戏命令解析器</text>
+  <path class="edge" d="M665 448H757"/>
+  <text class="label" x="712" y="434">通过</text>
+  <path class="edge" d="M415 448H376Q364 448 364 460V711"/>
+  <text class="label" x="364" y="433">失败</text>
+
+  <rect class="node" x="760" y="402" width="248" height="92" rx="12"/>
+  <text x="884" y="441">评估风险</text>
+  <text class="note" x="884" y="473">按设置请求玩家确认</text>
+  <path class="edge" d="M884 495V524"/>
+  <path class="decision" d="M884 527 1024 590 884 653 744 590Z"/>
+  <text class="blue" x="884" y="598">允许执行？</text>
+  <path class="edge" d="M884 654V711"/>
+  <text class="label" x="910" y="699">否</text>
+  <path class="edge" d="M743 590H667"/>
+  <text class="label" x="705" y="576">是</text>
+
+  <rect class="node" x="416" y="544" width="248" height="92" rx="12"/>
+  <text x="540" y="583">执行命令</text>
+  <text class="note" x="540" y="615">按需备份，收集反馈</text>
+  <path class="edge" d="M540 637V711"/>
+
+  <!-- The next inference receives the results, including denials and errors. -->
+  <rect class="result" x="66" y="714" width="948" height="64" rx="12"/>
+  <text class="green" x="540" y="755">将工具结果、拒绝原因或报错写回会话</text>
+  <path class="loop" d="M1015 746H1076Q1088 746 1088 734V88Q1088 76 1076 76H1051"/>
+</svg>
