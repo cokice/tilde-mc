@@ -138,7 +138,8 @@ def read_only_tests(base, token, game_dir):
     result = tool("recipes", {"item": "绝对没有这种东西xyz"})
     expect("recipes: unknown item", result.get("ok") is False, result)
 
-    for topic, heading in [("mods/worldedit", "# WorldEdit"), ("version_fixes", "# 版本修正清单")]:
+    for topic, heading in [("mods/worldedit", "# WorldEdit"), ("version_fixes", "# 版本修正清单"),
+                           ("terrain", "# 地形与建筑选址")]:
         result = tool("read_notes", {"topic": topic})
         expect("read_notes: bundled %s returns only the body without a warning" % topic,
                result.get("ok") and result.get("content", "").startswith(heading) and "source" not in result, result)
@@ -150,6 +151,19 @@ def read_only_tests(base, token, game_dir):
 
     _, result = call(base, token, "/inspect", {"kind": "box", "from": [0, -64, 0], "to": [400, 300, 400]})
     expect("inspect box too large rejected", result.get("error", {}).get("code") == "too_large", result)
+
+    if health.get("players"):
+        player = health["players"][0]
+        request = {"kind": "terrain", "as": player, "detail": True, "site": [7, 9]}
+        _, terrain = call(base, token, "/inspect", request)
+        if terrain.get("error", {}).get("code") == "unsupported_dimension":
+            expect("terrain rejects ceilings", "inspect box" in terrain["error"]["message"], terrain)
+        else:
+            rows = terrain.get("map", [])
+            expect("terrain map and player", 0 < len(rows) <= 33 and sum(row.count("P") for row in rows) == 1
+                   and len(terrain["height_grid"]) == len(rows), terrain)
+            expect("terrain details and sites", len(terrain.get("directions", {})) == 8 and "biome_pct" in terrain
+                   and "sites" in terrain and len(terrain["sites"]) <= 3, terrain)
 
 
 def write_tests(base, token, game_dir):

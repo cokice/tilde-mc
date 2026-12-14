@@ -152,7 +152,7 @@
  },
  {
   "name": "inspect",
-  "description": "读取游戏里的实际状态（只读）。kind=player：位置、朝向、准星目标 looking_at、背包（含附魔）；block：某格方块状态；box：区域方块统计（mode=list 给逐格）；entities：用选择器或 UUID 查实体。改变世界后用它核对结果。",
+  "description": "读取游戏里的实际状态（只读）。kind=player：位置、朝向、准星目标 looking_at、背包（含附魔）；block：某格方块状态；box：区域方块统计（mode=list 给逐格）；entities：用选择器或 UUID 查实体。kind=terrain 查看周围地形，可传 site 找建筑空地，详见 read_notes('terrain')。改变世界后用它核对结果。",
   "parameters": {
    "type": "object",
    "properties": {
@@ -162,6 +162,7 @@
       "player",
       "block",
       "box",
+      "terrain",
       "entities"
      ]
     },
@@ -198,6 +199,32 @@
       "stats",
       "list"
      ]
+    },
+    "center": {
+     "type": "array",
+     "items": {"type": "integer"},
+     "minItems": 2,
+     "maxItems": 2
+    },
+    "radius": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 96,
+     "default": 32
+    },
+    "step": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 96
+    },
+    "site": {
+     "type": "array",
+     "items": {"type": "integer", "minimum": 1, "maximum": 193},
+     "minItems": 2,
+     "maxItems": 2
+    },
+    "detail": {
+     "type": "boolean"
     },
     "selector": {
      "type": "string",
