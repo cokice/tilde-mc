@@ -1,3 +1,8 @@
+---
+name: worldedit
+description: 用 WorldEdit 选区、批量替换、复制粘贴或加载蓝图前读。含参数写法、确认规则和撤销的坑。
+---
+
 # WorldEdit 7.4.4（Fabric）
 
 ## 必须知道

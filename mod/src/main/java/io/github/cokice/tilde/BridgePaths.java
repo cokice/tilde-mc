@@ -31,6 +31,11 @@ public final class BridgePaths {
 		return root().resolve("config.json");
 	}
 
+	/** Skills have one install location, even when configuration and notes still live under ai-bridge. */
+	public static Path skillsDirectory() {
+		return FabricLoader.getInstance().getGameDir().resolve("tilde/skills");
+	}
+
 	public static Path tokenFile() {
 		return root().resolve("token");
 	}

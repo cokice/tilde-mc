@@ -100,6 +100,25 @@ public final class Danger {
 	private static final class Walk {
 		final List<String> path = new ArrayList<>();
 		int functionsRead;
+		long blocks;
+		@Nullable Supplier<@Nullable Integer> clipboardSize;
+
+		void count(final @Nullable Number volume) {
+			if (volume != null && volume.longValue() > 0 && blocks <= FILL_CLONE_LIMIT) {
+				blocks += Math.min(volume.longValue(), FILL_CLONE_LIMIT + 1L);
+			}
+		}
+	}
+
+	/** Area and permission are independent. Even Bypass backs up large edits, while /kill alone never does. */
+	record Assessment(List<String> risks, boolean largeEdit) {
+	}
+
+	static Assessment analyze(final String command, final Context context, final Supplier<@Nullable Integer> clipboardSize) {
+		Walk walk = new Walk();
+		walk.clipboardSize = clipboardSize;
+		List<String> risks = assess(command, context, walk, Scope.NONE);
+		return new Assessment(risks, walk.blocks > FILL_CLONE_LIMIT);
 	}
 
 	/**
@@ -187,17 +206,20 @@ public final class Danger {
 			out.add(new Inner(tokens, scope));
 			return;
 		}
-		// "execute if|unless function <id>" runs that function to test its result.
-		for (int i = 1; i + 1 < tokens.size(); i++) {
-			if (tokens.get(i).equals("function")) {
-				out.add(new Inner(List.of("function", tokens.get(i + 1)), scope.with(tokens.subList(1, i))));
-			}
-		}
 		boolean split = false;
 		for (int i = 1; i < tokens.size(); i++) {
+			// "execute if|unless function <id>" runs that function to test its result.
+			if (i + 1 < tokens.size() && tokens.get(i).equals("function")
+					&& (tokens.get(i - 1).equals("if") || tokens.get(i - 1).equals("unless"))) {
+				out.add(new Inner(List.of("function", tokens.get(i + 1)), scope.with(tokens.subList(1, i))));
+			}
 			if (tokens.get(i).equals("run")) {
 				split = true;
 				peel(tokens.subList(i + 1, tokens.size()), scope.with(tokens.subList(1, i)), out);
+				// A nested execute has already visited every remaining split point.
+				if (i + 1 < tokens.size() && tokens.get(i + 1).equals("execute")) {
+					break;
+				}
 			}
 		}
 		if (!split) {
@@ -308,7 +330,7 @@ public final class Danger {
 		} else if (root.equals("datapack") && !args.isEmpty() && args.getFirst().equals("disable")) {
 			reasons.add("会禁用数据包");
 		} else if (root.equals("fill") || root.equals("clone")) {
-			reasons.addAll(fillClone(root, args, context, scope));
+			reasons.addAll(fillClone(root, args, context, scope, walk));
 		} else if (root.equals("tp") || root.equals("teleport")) {
 			String target = teleportTarget(args);
 			if (target != null && mayHitOtherPlayers(target, context, scope)) {
@@ -323,13 +345,22 @@ public final class Danger {
 			}
 		} else if (WORLDEDIT_ALWAYS.containsKey(root)) {
 			reasons.add(WORLDEDIT_ALWAYS.get(root));
+			if (walk.clipboardSize != null) {
+				walk.count(context.worldEditSelectionSize().get());
+			}
 		} else if (root.equals("/paste")) {
 			boolean selectOnly = args.stream().anyMatch(a -> a.startsWith("-") && a.substring(1).contains("n"));
 			if (!selectOnly) {
 				reasons.add("WorldEdit 粘贴会覆盖目标位置（不带 -n）");
+				if (walk.clipboardSize != null) {
+					walk.count(walk.clipboardSize.get());
+				}
 			}
 		} else if (WORLDEDIT_REGION_OPS.contains(root)) {
 			Integer size = context.worldEditSelectionSize().get();
+			if (size != null && !root.equals("/center") && !root.equals("/middle")) {
+				walk.count((long) size * (root.equals("/stack") ? stackCopies(args) : 1));
+			}
 			if (size == null) {
 				reasons.add("WorldEdit 区域操作，但无法确定选区大小");
 			} else if (size > WORLDEDIT_REGION_LIMIT) {
@@ -338,6 +369,11 @@ public final class Danger {
 		} else if (root.equals("function") && !args.isEmpty()) {
 			reasons.addAll(function(args.getFirst(), context, walk, scope));
 		} else if (!WORLDEDIT_READ_ONLY.contains(root) && !(!args.isEmpty() && args.getFirst().equals("help"))) {
+			if (root.equals("setblock")) {
+				walk.count(1);
+			} else if (root.equals("fillbiome") && args.size() >= 6) {
+				walk.count(regionVolume(args, 0, context, scope));
+			}
 			String risk = context.modCommandRisk().apply(tokens);
 			if (risk != null) {
 				reasons.add(risk);
@@ -346,13 +382,31 @@ public final class Danger {
 		return reasons;
 	}
 
-	private static List<String> fillClone(final String root, final List<String> args, final Context context, final Scope scope) {
+	private static int stackCopies(final List<String> args) {
+		for (String token : args) {
+			if (!token.startsWith("-")) {
+				try {
+					return Math.max(1, Integer.parseInt(token));
+				} catch (NumberFormatException ignored) {
+					break;
+				}
+			}
+		}
+		return 1;
+	}
+
+	private static @Nullable Long regionVolume(final List<String> args, final int start, final Context context, final Scope scope) {
+		double[] origin = scope.positionChanged() || context.executor() == null ? null : context.playerPos().get();
+		return boxVolume(args.subList(start, start + 3), args.subList(start + 3, start + 6), origin);
+	}
+
+	private static List<String> fillClone(final String root, final List<String> args, final Context context, final Scope scope, final Walk walk) {
 		int start = root.equals("clone") && !args.isEmpty() && args.getFirst().equals("from") ? 2 : 0;
 		if (args.size() < start + 6) {
 			return List.of();
 		}
-		double[] origin = scope.positionChanged() || context.executor() == null ? null : context.playerPos().get();
-		Long volume = boxVolume(args.subList(start, start + 3), args.subList(start + 3, start + 6), origin);
+		Long volume = regionVolume(args, start, context, scope);
+		walk.count(volume);
 		if (volume == null) {
 			return List.of(root + " 的范围无法确定（用了 ^ 坐标或 execute 改了位置）");
 		}
@@ -439,7 +493,7 @@ public final class Danger {
 		return roots;
 	}
 
-	/** Commands that cannot change the world; everything else counts as a write (triggers the first backup). */
+	/** Commands that cannot change the world. Manual mode asks before other commands. */
 	public static boolean isReadOnly(final String command) {
 		return innermost(command, Scope.NONE).stream().allMatch(Danger::isReadOnly);
 	}

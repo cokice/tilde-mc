@@ -41,7 +41,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 
-/** Read-only views of the live world. Everything runs on the server thread. */
+/** Read-only views of the live world. World access always runs on the server thread. */
 public final class InspectService {
 	private final Tilde bridge;
 
@@ -51,13 +51,38 @@ public final class InspectService {
 
 	public CompletableFuture<JsonObject> inspect(final JsonObject request) {
 		String kind = Json.getString(request, "kind", "");
+		if ("terrain".equals(kind)) {
+			return this.bridge.onServer(server -> this.terrain(server, request)).thenApplyAsync(TerrainAnalysis::report);
+		}
 		return this.bridge.onServer(server -> switch (kind) {
 			case "player" -> this.player(server, request);
 			case "block" -> this.block(server, request);
 			case "box" -> this.box(server, request);
 			case "entities" -> this.entities(server, request);
-			default -> throw new BridgeException("bad_request", "'kind' must be player, block, box or entities");
+			default -> throw new BridgeException("bad_request", "'kind' must be player, block, box, terrain or entities");
 		});
+	}
+
+	private TerrainSnapshot terrain(final MinecraftServer server, final JsonObject request) {
+		String name = Json.getString(request, "name", Json.getString(request, "as", null));
+		ServerPlayer player = CommandService.resolveExecutor(server, name).player();
+		if (player == null) {
+			throw new BridgeException("no_player", "地形高度和距离需要一位在线玩家");
+		}
+		ServerLevel level = request.has("dimension") ? this.level(server, request) : player.level();
+		if (level.dimensionType().hasCeiling()) {
+			throw new BridgeException("unsupported_dimension", "有顶维度的高度图只能看到顶层，请改用 inspect box 查看指定区域");
+		}
+		if (level != player.level()) {
+			throw new BridgeException("bad_request", "terrain 只能查看玩家所在的维度");
+		}
+		BlockPos pos = player.blockPosition();
+		TerrainQuery query = TerrainQuery.parse(request, pos.getX(), pos.getZ());
+		int r = query.radius();
+		inWorld(level, new BlockPos(query.x() - r, level.getMinY(), query.z() - r), "center - radius");
+		inWorld(level, new BlockPos(query.x() + r, level.getMinY(), query.z() + r), "center + radius");
+		return TerrainSnapshot.capture(query, level.dimension().identifier().toString(), pos.getX(), pos.getY(), pos.getZ(),
+			new TerrainReader(level, query));
 	}
 
 	private JsonObject player(final MinecraftServer server, final JsonObject request) {
@@ -79,6 +104,7 @@ public final class InspectService {
 		rotation.addProperty("pitch", Json.round(player.getXRot()));
 		rotation.addProperty("facing", player.getDirection().getSerializedName());
 		json.add("rotation", rotation);
+		json.addProperty("looking_at", LookTarget.describe(player));
 		json.addProperty("gamemode", player.gameMode().getName());
 		json.addProperty("health", Json.round(player.getHealth()));
 		json.addProperty("max_health", Json.round(player.getMaxHealth()));

@@ -123,6 +123,7 @@ public class Tilde implements ModInitializer {
 		this.server = server;
 		this.undo = new UndoManager(this.config.undoHistory);
 		this.agent.reset();
+		this.agent.refreshSkills();
 		this.dump(server);
 		if (this.config.testApi) {
 			this.startHttp();
@@ -132,6 +133,7 @@ public class Tilde implements ModInitializer {
 	private void onServerStopping(final MinecraftServer server) {
 		this.agent.reset();
 		this.stopHttp();
+		this.undo.clear();
 		this.server = null;
 	}
 

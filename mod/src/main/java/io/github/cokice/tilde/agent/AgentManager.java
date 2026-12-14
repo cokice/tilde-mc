@@ -5,18 +5,22 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import io.github.cokice.tilde.BridgePaths;
 import io.github.cokice.tilde.Tilde;
+import io.github.cokice.tilde.service.LookTarget;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerPlayer;
@@ -26,18 +30,19 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.storage.LevelResource;
 import org.jspecify.annotations.Nullable;
 
-/** Owns the per-player conversations, the agent threads, the search catalog and the once-per-session backup. */
+/** Owns the per-player conversations, the agent threads and the search catalog. */
 public final class AgentManager {
+	private static final Pattern PROMPT_FIELD = Pattern.compile("\\{([a-z_]+)\\}");
 	private final Tilde bridge;
 	private final Catalog catalog = new Catalog();
 	private final RecipeBook recipes = new RecipeBook();
 	private final String installedMods = InstalledMods.promptSection();
+	private volatile InstalledSkills skills = InstalledSkills.EMPTY;
 	private final DeepSeekClient client;
 	private final JsonArray toolSpecs;
 	private final String promptTemplate;
 	private final Map<String, AgentSession> sessions = new ConcurrentHashMap<>();
 	private final ExecutorService threads;
-	private volatile @Nullable Path backup;
 	private final MemoryStore memory = new MemoryStore(BridgePaths.root().resolve("memory"));
 	private final UsageStore usage = new UsageStore(BridgePaths.root().resolve("usage.json"));
 	/** Last known DeepSeek balance ("¥23.50"), refreshed in the background; null until known. */
@@ -127,20 +132,20 @@ public final class AgentManager {
 		return this.catalog;
 	}
 
-	/** Called when a world starts: conversations and the backup flag belong to one world session. */
+	/** Publish the lookup table and the stable prompt prefix together at world start or explicit refresh. */
+	public void refreshSkills() {
+		this.skills = InstalledSkills.scan(BridgePaths.skillsDirectory(), FabricLoader.getInstance()::isModLoaded);
+	}
+
+	InstalledSkills skills() {
+		return this.skills;
+	}
+
+	/** Called when a world starts: conversations belong to one world session. */
 	public void reset() {
 		this.sessions.keySet().forEach(this::stop);
 		this.sessions.clear();
-		this.backup = null;
 		this.worldKey = null;
-	}
-
-	/** Backs the world up once per session, before the first world-changing command. */
-	synchronized Path ensureBackup() throws Exception {
-		if (this.backup == null) {
-			this.backup = WorldBackup.backup(this.bridge, this.bridge.config().backupsKeep);
-		}
-		return this.backup;
 	}
 
 	public boolean isBusy(final String key) {
@@ -173,6 +178,8 @@ public final class AgentManager {
 			return false;
 		}
 		session.cancelled.set(false);
+		// Sample before queueing work or opening the conversation file. The player may look away immediately.
+		CompletableFuture<String> live = this.liveState(player);
 		this.threads.submit(() -> {
 			session.worker = Thread.currentThread();
 			// Created here, not on the caller's thread: worldKey() waits for the server thread, which may be the caller.
@@ -181,7 +188,7 @@ public final class AgentManager {
 				if (saved != null) {
 					session.restore(saved);
 				}
-				String state = this.liveState(player);
+				String state = live.join();
 				String message = state == null ? text
 					: text + "\n\n（系统附注：发这条消息时的实时状态。之前对话里的背包、位置等信息可能已经过时，以这里和新的 inspect 为准）\n" + state;
 				Usage used = session.handle(message, this.systemPrompt(player), this.toolSpecs, confirmer, logged);
@@ -249,9 +256,9 @@ public final class AgentManager {
 	 * A short snapshot of the player taken when the message is sent. The player changes the world between messages
 	 * (e.g. /clear), and the model otherwise trusts what earlier tool results said.
 	 */
-	private @Nullable String liveState(final @Nullable String player) {
+	private CompletableFuture<String> liveState(final @Nullable String player) {
 		if (player == null) {
-			return null;
+			return CompletableFuture.completedFuture(null);
 		}
 		try {
 			return this.bridge.onServer(server -> {
@@ -277,10 +284,13 @@ public final class AgentManager {
 					p.getBlockX(), p.getBlockY(), p.getBlockZ(), p.level().dimension().identifier().getPath(),
 					p.gameMode().getName(), p.getHealth(), p.getMaxHealth(), p.getFoodData().getFoodLevel(), used,
 					hand.isEmpty() ? "空" : BuiltInRegistries.ITEM.getKey(hand.getItem()).getPath() + " x" + hand.getCount(),
-					worn.isEmpty() ? "无" : String.join(", ", worn));
-			}).get(5, TimeUnit.SECONDS);
-		} catch (Exception e) {
-			return null;
+					worn.isEmpty() ? "无" : String.join(", ", worn)) + "；准星目标：" + LookTarget.describe(p);
+			}).orTimeout(5, TimeUnit.SECONDS).exceptionally(error -> {
+				Tilde.LOGGER.warn("[AI] cannot read player state", error);
+				return null;
+			});
+		} catch (RuntimeException e) {
+			return CompletableFuture.completedFuture(null);
 		}
 	}
 
@@ -298,13 +308,21 @@ public final class AgentManager {
 			players = info.get("players").getAsString();
 		} catch (Exception ignored) {
 		}
-		return this.promptTemplate
-			.replace("{game_version}", SharedConstants.getCurrentVersion().name())
-			.replace("{mods}", this.installedMods.strip())
-			.replace("{player}", player == null ? "（控制台）" : player)
-			.replace("{world}", world)
-			.replace("{players}", players.isEmpty() ? "无" : players)
-			.replace("{memory}", this.memory.promptSection(this.worldKey(), SharedConstants.getCurrentVersion().name()));
+		String version = SharedConstants.getCurrentVersion().name();
+		return renderPrompt(this.promptTemplate, Map.of(
+			"game_version", version,
+			"mods", this.installedMods.strip(),
+			"skills", this.skills.promptSection(),
+			"player", player == null ? "（控制台）" : player,
+			"world", world,
+			"players", players.isEmpty() ? "无" : players,
+			"memory", this.memory.promptSection(this.worldKey(), version)));
+	}
+
+	/** Only expand fields in the template. A card containing "{memory}" must stay literal. */
+	static String renderPrompt(final String template, final Map<String, String> fields) {
+		return PROMPT_FIELD.matcher(template).replaceAll(match ->
+			Matcher.quoteReplacement(fields.getOrDefault(match.group(1), match.group())));
 	}
 
 	private static JsonArray loadToolSpecs() {

@@ -5,9 +5,10 @@ import java.util.concurrent.CountDownLatch;
 import java.util.function.BooleanSupplier;
 import org.jspecify.annotations.Nullable;
 
-/** One push-to-talk gesture. Only the owning panel consumes the result, on the client thread. */
+/** One push-to-talk gesture. Only its owner consumes the result, on the client thread. */
 public final class VoiceInput {
 	public static final int MAX_SECONDS = 60;
+	public static final int INPUT_LIMIT = 1000;
 
 	/** Only locally authored, user-facing messages are safe to show. */
 	public static final class Failure extends Exception {

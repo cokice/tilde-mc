@@ -138,8 +138,11 @@ def read_only_tests(base, token, game_dir):
     result = tool("recipes", {"item": "绝对没有这种东西xyz"})
     expect("recipes: unknown item", result.get("ok") is False, result)
 
-    result = tool("read_notes", {"topic": "mods/worldedit"})
-    expect("read_notes: bundled notes still work and carry no warning", result.get("ok") and "source" not in result, result)
+    for topic, heading in [("mods/worldedit", "# WorldEdit"), ("version_fixes", "# 版本修正清单"),
+                           ("terrain", "# 地形与建筑选址")]:
+        result = tool("read_notes", {"topic": topic})
+        expect("read_notes: bundled %s returns only the body without a warning" % topic,
+               result.get("ok") and result.get("content", "").startswith(heading) and "source" not in result, result)
     result = tool("read_notes", {})
     expect("read_notes: topics listed", "version_fixes" in result.get("topics", []), result)
 
@@ -148,6 +151,19 @@ def read_only_tests(base, token, game_dir):
 
     _, result = call(base, token, "/inspect", {"kind": "box", "from": [0, -64, 0], "to": [400, 300, 400]})
     expect("inspect box too large rejected", result.get("error", {}).get("code") == "too_large", result)
+
+    if health.get("players"):
+        player = health["players"][0]
+        request = {"kind": "terrain", "as": player, "detail": True, "site": [7, 9]}
+        _, terrain = call(base, token, "/inspect", request)
+        if terrain.get("error", {}).get("code") == "unsupported_dimension":
+            expect("terrain rejects ceilings", "inspect box" in terrain["error"]["message"], terrain)
+        else:
+            rows = terrain.get("map", [])
+            expect("terrain map and player", 0 < len(rows) <= 33 and sum(row.count("P") for row in rows) == 1
+                   and len(terrain["height_grid"]) == len(rows), terrain)
+            expect("terrain details and sites", len(terrain.get("directions", {})) == 8 and "biome_pct" in terrain
+                   and "sites" in terrain and len(terrain["sites"]) <= 3, terrain)
 
 
 def write_tests(base, token, game_dir):
@@ -165,6 +181,8 @@ def write_tests(base, token, game_dir):
     result = run("fill 0 -60 0 4 -58 4 stone")
     expect("run fill reports 75 changed blocks", result.get("changed_blocks") == 75 and "undo_id" in result, result)
     undo_id = result.get("undo_id")
+    repeat = run("fill 0 -60 0 4 -58 4 stone")
+    expect("unchanged blocks leave no snapshot", repeat.get("changed_blocks") == 0 and "undo_id" not in repeat, repeat)
 
     _, box = call(base, token, "/inspect", {"kind": "box", "from": [0, -60, 0], "to": [4, -58, 4], "dimension": "minecraft:overworld"})
     expect("inspect box after fill = 75 stone", box.get("block_counts", {}).get("minecraft:stone") == 75, box)
@@ -179,11 +197,22 @@ def write_tests(base, token, game_dir):
     result = run("give @s diamond")
     expect("run give as console fails without executing silently", result.get("ok") is False and result.get("executed") is True, result)
 
-    result = run("summon cow 2 -60 2")
-    expect("run summon", result.get("ok") is True, result)
-    _, entities = call(base, token, "/inspect", {"kind": "entities", "selector": "@e[type=cow]", "as": "console"})
-    expect("inspect entities finds cow", entities.get("total", 0) >= 1, entities)
-    run("kill @e[type=cow]")
+    cows = lambda: call(base, token, "/inspect", {"kind": "entities", "selector": "@e[type=cow,tag=tilde_test]", "as": "console"})[1]
+    previous = cows()["total"]
+    result = run('summon cow 2 -60 2 {NoAI:1b,Tags:["tilde_test"]}')
+    expect("run summon creates one undoable entity", result.get("spawned_entities") == 1 and "undo_id" in result, result)
+    expect("inspect entities finds cow", cows()["total"] == previous + 1)
+    _, undo = call(base, token, "/undo", {"undo_id": result.get("undo_id", "")})
+    expect("undo removes only the summoned cow", undo.get("removed_entities") == 1 and cows()["total"] == previous, undo)
+    _, again = call(base, token, "/undo", {"undo_id": result.get("undo_id", "")})
+    expect("undo is single-use", again.get("error", {}).get("code") == "unknown_undo_id", again)
+
+    for command, field in [("time add 1200", "time"), ("weather thunder 42s", "weather")]:
+        result = run(command)
+        expect("track " + command, result.get(field + "_changed") and "undo_id" in result, result)
+        _, undo = call(base, token, "/undo", {"undo_id": result.get("undo_id", "")})
+        expect("undo " + command, undo.get("restored_" + field) and not undo.get("partial"), undo)
+    expect("time query leaves no snapshot", "undo_id" not in run("time query time"))
 
     result = run("ai settings mode bypass")
     expect("bridge command blocked", result.get("error", {}).get("code") == "blocked", result)
@@ -206,6 +235,10 @@ def gate_tests(base, token, game_dir):
     print("gates (direct tool calls)")
     tool = lambda name, arguments, **extra: call(base, token, "/tool", {"name": name, "arguments": arguments, "as": "console", **extra})[1]
     pack = game_dir / WORLD / "datapacks" / "ai_gate"
+    def backups():
+        return set((game_dir / "tilde" / "backups").glob("*.zip"))
+
+    previous = backups()
     tick_tag = {"data/minecraft/tags/function/tick.json": '{"values": ["ai_gate:loop"]}'}
 
     result = tool("write_datapack", {"namespace": "gate", "files": dict(tick_tag, **{"data/ai_gate/function/loop.mcfunction": "kill @e[type=item]"})})
@@ -214,6 +247,7 @@ def gate_tests(base, token, game_dir):
 
     result = tool("write_datapack", {"namespace": "gate", "files": dict(tick_tag, **{"data/ai_gate/function/loop.mcfunction": "# nothing yet"})})
     expect("harmless tick function is written without asking", result["result"].get("ok") and not result["confirmations"], result)
+    expect("harmless datapack leaves archives untouched", backups() == previous, result)
     result = tool("write_datapack", {"namespace": "gate", "files": {"data/ai_gate/function/loop.mcfunction": "kill @e[type=item]"}})
     expect("changing a function an existing tick tag runs asks first", result["confirmations"] and result["result"].get("denied"), result)
     content = (pack / "data" / "ai_gate" / "function" / "loop.mcfunction").read_text(encoding="utf-8")
@@ -268,8 +302,13 @@ def gate_tests(base, token, game_dir):
     result = tool("run", {"command": "weather clear", "reason": "mode test"}, mode="manual", confirm="approve_all",
                   then=[{"name": "run", "arguments": {"command": "time set day", "reason": "mode test"}}])
     expect("manual: [本次都允许] covers the rest of the request", len(result["confirmations"]) == 1 and result["then"][0].get("ok"), result)
-    result = tool("run", {"command": "kill @e[type=item]", "reason": "mode test"}, mode="bypass")
+    # Don't rely on loot left by earlier tests. Undo now discards the spawned cow without drops.
+    call(base, token, "/run", {"command": 'summon armor_stand 2 -60 2 {Tags:["tilde_gate"]}', "as": "console"})
+    result = tool("run", {"command": "kill @e[type=armor_stand,tag=tilde_gate]", "reason": "mode test"}, mode="bypass")
     expect("bypass: dangerous command runs without asking", not result["confirmations"] and result["result"].get("ok"), result)
+    expect("weather, time and kill leave archives untouched", backups() == previous, result)
+    result = tool("run", {"command": "fill 0 -60 0 16 -45 15 glass"}, mode="auto", confirm="deny")
+    expect("denied large edit makes no backup", result["result"].get("denied") and backups() == previous, result)
 
     # A mod's write asks once per command; no real mod here, so vanilla commands pose as one (treat_as_mod).
     trusted = game_dir / "tilde" / "memory" / "trusted_commands.json"
@@ -284,7 +323,8 @@ def gate_tests(base, token, game_dir):
     result = as_mod("weather clear", confirm="approve")
     expect("allowed mod command runs", result["confirmations"] and result["result"].get("ok"), result)
     expect("allowed mod command is remembered with its version", keys() == ["smoke_mod@?:weather clear"], keys())
-    expect("mod command with no recorded change warns about undo", "没有记录到" in result["result"].get("undo_warning", ""), result)
+    expect("mod weather change warns about limited undo", result["result"].get("weather_changed")
+           and "没有记录到方块" in result["result"].get("undo_warning", ""), result)
     expect("undo warning has no spaces to wrap at", " " not in result["result"].get("undo_warning", " "), result)
     result = as_mod("weather clear 100")
     expect("same mod command is not asked again", not result["confirmations"] and result["result"].get("ok"), result)
@@ -365,13 +405,21 @@ def player_tests(base, token):
     print("player")
     me = players[0]
     run = lambda command: call(base, token, "/run", {"command": command, "as": me, "reason": "smoke test"})[1]
+    inspect = lambda: call(base, token, "/inspect", {"kind": "player", "name": me})[1]
+    expect("player reports the current crosshair target or a miss", bool(inspect().get("looking_at")))
     run("clear @s minecraft:coal")
-    result = run("give @s minecraft:coal 3")
-    expect("give reports +3 coal", "+3 minecraft:coal" in result.get("inventory_changes", []), result)
+    before = inspect()["inventory"]
+    given = run("give @s minecraft:coal 3")
+    expect("give reports +3 coal", "+3 minecraft:coal" in given.get("inventory_changes", []), given)
+    with_coal = inspect()["inventory"]
     result = run("clear @s minecraft:coal 0")
-    expect("clear ... 0 reports no change", result.get("inventory_changes") == [], result)
+    expect("clear ... 0 reports no change", result.get("inventory_changes") == [] and "undo_id" not in result, result)
     result = run("clear @s minecraft:coal")
     expect("clear reports -3 coal", "-3 minecraft:coal" in result.get("inventory_changes", []), result)
+    for action, expected, name in [(result, with_coal, "clear"), (given, before, "give")]:
+        _, undo = call(base, token, "/undo", {"undo_id": action.get("undo_id", "")})
+        expect("undo " + name + " restores the exact slots", undo.get("restored_inventory_slots") == 1
+               and not undo.get("partial") and inspect()["inventory"] == expected, undo)
     result = run("say no inventory change")
     expect("say reports an empty change list", result.get("inventory_changes") == [], result)
 
@@ -408,8 +456,12 @@ def main():
     args = parser.parse_args()
     global WORLD
     WORLD = args.world
-    token = (args.game_dir / "tilde" / "token").read_text(encoding="utf-8").strip()
     base = "http://127.0.0.1:%d" % args.port
+    token_file = args.game_dir / "tilde" / "token"
+    if not token_file.exists():
+        # The server creates the token on its first request, even if that request is rejected.
+        call(base, "initial-probe", "/health")
+    token = token_file.read_text(encoding="utf-8").strip()
 
     read_only_tests(base, token, args.game_dir)
     if args.write:

@@ -35,8 +35,8 @@ public final class BridgeConfig {
 	public String reasoningEffort = "none";
 	public int agentMaxSteps = 40;
 	public int confirmTimeoutSeconds = 120;
-	/** Backups of the world made before the first world-changing command per session, kept per world. */
-	public int backupsKeep = 5;
+	/** Number of pre-edit archives kept per world. */
+	public int backupsKeep = 1;
 	/**
 	 * When the assistant asks before running something: "manual" = every world-changing command, "auto" = only
 	 * dangerous ones, "bypass" = never (backups and undo still apply).
@@ -68,7 +68,7 @@ public final class BridgeConfig {
 				config.reasoningEffort = REASONING_EFFORTS.contains(effort) ? effort : "none";
 				config.agentMaxSteps = Json.getInt(json, "agent_max_steps", config.agentMaxSteps);
 				config.confirmTimeoutSeconds = Json.getInt(json, "confirm_timeout_seconds", config.confirmTimeoutSeconds);
-				config.backupsKeep = Json.getInt(json, "backups_keep", config.backupsKeep);
+				config.backupsKeep = Math.max(1, Json.getInt(json, "backups_keep", config.backupsKeep));
 				String mode = Json.getString(json, "permission_mode", config.permissionMode);
 				config.permissionMode = PERMISSION_MODES.contains(mode) ? mode : "auto";
 			}

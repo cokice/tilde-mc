@@ -14,7 +14,7 @@ In this run, Minecraft rejected `time set sunset`. Tilde checked completions and
 1. Use Java 25, [Fabric Loader](https://fabricmc.net/use/installer/) 0.19.3 or newer and [Fabric API](https://modrinth.com/mod/fabric-api) for Minecraft Java 26.2. Place the [release JAR](https://github.com/cokice/tilde-mc/releases/latest) in the instance's `mods/` directory.
 2. Launch and quit the game once. Set `deepseek_api_key` in `tilde/config.json` or use the `DEEPSEEK_API_KEY` environment variable. Restart Minecraft. When upgrading from AI Bridge, remove its JAR and keep its data folder. Existing installations continue to use `ai-bridge/` until a new `tilde/config.json` exists.
 3. Open a single-player test world with cheats enabled. Press the grave accent key (the key sharing <kbd>~</kbd> on US keyboards) or type `/ai`. In multiplayer, the server needs Tilde, Fabric API and the model key. Players need operator permissions.
-4. Select **设置 → Manual** to review world changes before execution. Try `把时间调到日落` (set the time to sunset). Hold the panel key for 0.3 seconds to dictate, release to transcribe, then press Enter to send. Voice input requires a local client key.
+4. Select **设置 → Manual** to review world changes before execution. Try `把时间调到日落` (set the time to sunset). Hold the panel key for 0.3 seconds to speak while moving. Release to see the text above the hotbar. Press Enter to send, Esc to cancel, or tap the panel key to edit. Voice input requires a local client key.
 
 ## What does “survival gear” mean?
 
@@ -27,7 +27,9 @@ With empty inventories and no prior conversation, we asked twice. DeepSeek selec
 
 ## Before using it in a real world
 
-- **Auto** is the default. It runs ordinary commands without asking and requests confirmation for recognized risks. Use a separate backup. `/ai stop` stops further work. `/ai undo` can restore tracked block changes only. Items, entities, time, weather and some third-party mod changes are outside its scope.
+- Aim at a block or entity before asking about it. Each message includes the target under your crosshair, its distance and either the block coordinates or the entity UUID.
+- **Auto** is the default. It runs ordinary commands without asking and requests confirmation for recognized risks. Tilde backs up a save only before edits estimated to cover **more than 4,096 blocks**, once per request. By default it retains one archive per save. Keep independent backups of important worlds.
+- `/ai stop` stops further work. `/ai undo` can restore recorded blocks, inventory slots, time and weather, and remove newly spawned entities that are still loaded. Undo skips conflicting inventories and cannot revive entities or restore every third-party change. **Undo history expires when the world closes.**
 - Requests may incur API charges. The model receives context such as world and player names, current state, tool feedback and conversation history. The client uploads a complete recording to the recognition endpoint on release. Press Esc while recording to cancel.
 - Tilde keeps up to eight completed exchanges per player and save. `/ai reset` clears this context. Separate logs and long-term memories remain. Keep keys, config, backups and logs private.
 

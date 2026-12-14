@@ -187,7 +187,7 @@ public final class AiCommand {
 	private static final Map<String, String> MODE_DESCRIPTIONS = Map.of(
 		"manual", "每条会改变世界的命令都先问你",
 		"auto", "只有危险命令先问你",
-		"bypass", "从不询问，直接执行（仍会备份、可撤销）"
+		"bypass", "从不询问，直接执行（仅大范围编辑前备份，只有部分改动可撤销）"
 	);
 
 	public static final Map<String, String> EFFORT_DESCRIPTIONS = Map.of(
@@ -218,8 +218,9 @@ public final class AiCommand {
 				if (!allowed(c.getSource())) {
 					return 0;
 				}
+				Tilde.get().agent().refreshSkills();
 				Tilde.get().dump(c.getSource().getServer());
-				c.getSource().sendSystemMessage(Component.literal("[AI] 已重新读取游戏资料").withStyle(ChatFormatting.GOLD));
+				c.getSource().sendSystemMessage(Component.literal("[AI] 已重新读取游戏资料和 skill 目录").withStyle(ChatFormatting.GOLD));
 				return 1;
 			}));
 	}
@@ -263,7 +264,7 @@ public final class AiCommand {
 				: Component.literal("已设置").withStyle(ChatFormatting.WHITE));
 		text.append(Component.literal("\n游戏资料：").withStyle(ChatFormatting.YELLOW))
 			.append(Component.literal("每次进世界和 /reload 后自动读取 ").withStyle(ChatFormatting.WHITE))
-			.append(button("[重新读取]", "/ai settings dump", ChatFormatting.AQUA, "AI 查不到新装的 mod 物品或命令时用"));
+			.append(button("[重新读取]", "/ai settings dump", ChatFormatting.AQUA, "刷新游戏资料和已安装的 skill"));
 		text.append(Component.literal("\n长期记忆：").withStyle(ChatFormatting.YELLOW))
 			.append(button("[查看]", "/ai 记忆", ChatFormatting.AQUA, "地点、偏好、纠错经验"));
 		if (config.testApi) {
@@ -292,7 +293,7 @@ public final class AiCommand {
 		String label = Character.toUpperCase(mode.charAt(0)) + mode.substring(1);
 		MutableComponent text = Component.literal("[AI] 确认方式已切换为 " + label + "：" + MODE_DESCRIPTIONS.get(mode)).withStyle(ChatFormatting.GOLD);
 		if (mode.equals("bypass")) {
-			text.append(Component.literal("\n  注意：kill、大范围 fill、WorldEdit //set 等也会直接执行。改错了可以点回复后的 [撤销]，或用 .minecraft/" + BridgePaths.displayRoot() + "/backups/ 里的备份恢复。").withStyle(ChatFormatting.RED));
+			text.append(Component.literal("\n  kill、大范围 fill、WorldEdit //set 等都会直接执行。只有预计编辑超过 4096 格时才会备份到 .minecraft/" + BridgePaths.displayRoot() + "/backups/。kill 无法撤销。").withStyle(ChatFormatting.RED));
 		}
 		source.sendSystemMessage(text);
 		return 1;
@@ -366,12 +367,12 @@ public final class AiCommand {
 		return removed ? 1 : 0;
 	}
 
-	/** Restores the blocks changed by one assistant request (newest change first). */
+	/** Restores the changes recorded for one assistant request (newest change first). */
 	private static int undo(final CommandSourceStack source, final List<String> ids) {
 		if (!allowed(source)) {
 			return 0;
 		}
-		source.sendSystemMessage(Component.literal("[AI] " + AgentActions.undo(source.getServer(), ids)).withStyle(ChatFormatting.GOLD));
+		source.sendSystemMessage(Component.literal("[AI] " + AgentActions.undo(source.getServer(), source.getPlayer(), ids)).withStyle(ChatFormatting.GOLD));
 		return ids.isEmpty() ? 0 : 1;
 	}
 

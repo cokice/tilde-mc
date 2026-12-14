@@ -75,7 +75,8 @@ final class ConversationLog implements AgentSession.Output {
 		if (!detail.isEmpty()) {
 			step.addProperty("detail", detail);
 		}
-		for (String key : new String[] {"inventory_changes", "changed_blocks", "risks", "denied"}) {
+		for (String key : new String[] {"inventory_changes", "changed_blocks", "changed_inventory_slots", "spawned_entities",
+			"time_changed", "weather_changed", "partial", "skipped_inventory_slots", "missing_entities", "risks", "denied"}) {
 			if (result.has(key)) {
 				step.add(key, result.get(key));
 			}

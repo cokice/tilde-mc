@@ -40,8 +40,7 @@ public final class ChatOutput implements AgentSession.Output {
 	private final String request;
 	private final boolean hasPanel;
 	private final List<Component> steps = new ArrayList<>();
-	private int changedBlocks;
-	private final List<String> undoIds = new ArrayList<>();
+	private final UndoSummary undo = new UndoSummary();
 	private boolean usedWorldEdit;
 	private volatile @Nullable String status;
 	private boolean thinking;
@@ -127,13 +126,9 @@ public final class ChatOutput implements AgentSession.Output {
 		if (!detail.isEmpty()) {
 			entry.append(Component.literal("\n    " + detail).withStyle(ChatFormatting.DARK_GRAY));
 		}
-		int changed = Json.getInt(result, "changed_blocks", 0);
 		synchronized (this.steps) {
 			this.steps.add(entry);
-			if (result.has("undo_id")) {
-				this.changedBlocks += changed;
-				this.undoIds.add(result.get("undo_id").getAsString());
-			}
+			this.undo.step(result);
 			this.usedWorldEdit |= line.startsWith("执行 //");
 		}
 	}
@@ -196,12 +191,17 @@ public final class ChatOutput implements AgentSession.Output {
 	/** The undo button names this request's own snapshots, so an old message never undoes a newer request. */
 	private void appendUndo(final MutableComponent message) {
 		synchronized (this.steps) {
-			if (this.undoIds.isEmpty()) {
+			List<String> ids = this.undo.ids();
+			if (ids.isEmpty()) {
 				return;
 			}
-			message.append(Component.literal(" ")).append(button("[撤销]", "/ai undo " + String.join(" ", this.undoIds), ChatFormatting.GREEN,
-				"撤销 AI 这次改动的 " + this.changedBlocks + " 格方块" + (this.usedWorldEdit ? "（WorldEdit 的改动请用 //undo）" : "")));
+			message.append(Component.literal(" ")).append(button("[撤销]", "/ai undo " + String.join(" ", ids), ChatFormatting.GREEN,
+				undoTooltip(this.undo.total().describe(false)) + (this.usedWorldEdit ? "\nWorldEdit 的改动请用 //undo" : "")));
 		}
+	}
+
+	public static String undoTooltip(final String changes) {
+		return "撤销本次记录的改动" + (changes.isBlank() ? "" : "（" + changes + "）") + "。退出世界后不能撤销。";
 	}
 
 	private Component hover() {
