@@ -61,6 +61,7 @@ public final class ToolRunner {
 	/** The last command the game rejected in this turn, to learn "wrong → right" when its fix passes. */
 	private @Nullable String lastRejected;
 	private @Nullable String lastRejectedError;
+	private @Nullable Path turnBackup;
 
 	public ToolRunner(final Tilde bridge, final AgentManager manager, final @Nullable String player, final Confirmer confirmer) {
 		this.bridge = bridge;
@@ -78,6 +79,7 @@ public final class ToolRunner {
 		this.failures.clear();
 		this.lastRejected = null;
 		this.lastRejectedError = null;
+		this.turnBackup = null;
 		this.allowRestOfTurn = false;
 		this.askedModCommands.clear();
 	}
@@ -303,7 +305,7 @@ public final class ToolRunner {
 				}
 				return position[0];
 			},
-			this::worldEditSelectionSize,
+			() -> this.worldEditSize(false),
 			packs::function,
 			packs::tag,
 			this::modCommandRisk
@@ -337,9 +339,9 @@ public final class ToolRunner {
 		return Danger.rootCommands(command).stream().anyMatch(root -> !"minecraft".equals(this.commandMod(root)));
 	}
 
-	private @Nullable Integer worldEditSelectionSize() {
+	private @Nullable Integer worldEditSize(final boolean clipboard) {
 		try {
-			JsonObject result = this.await(this.commands.run("//size", this.as(), "server", "check WorldEdit selection size", CommandService.Feedback.SILENT));
+			JsonObject result = this.await(this.commands.run(clipboard ? "//size -c" : "//size", this.as(), "server", "check WorldEdit size", CommandService.Feedback.SILENT));
 			for (JsonElement message : result.has("feedback") ? result.getAsJsonArray("feedback") : new JsonArray()) {
 				for (String line : message.getAsJsonObject().get("text").getAsString().split("\n")) {
 					if (line.contains("#") || line.contains("方块") || line.toLowerCase().contains("blocks")) {
@@ -358,6 +360,20 @@ public final class ToolRunner {
 			Tilde.LOGGER.debug("[AI] //size failed", e);
 		}
 		return null;
+	}
+
+	/** Keep the pre-edit state across all steps of the same player request. */
+	private @Nullable Path backupIfLarge(final boolean largeEdit) {
+		if (!largeEdit || (this.turnBackup != null && Files.isRegularFile(this.turnBackup))) {
+			return null;
+		}
+		try {
+			this.turnBackup = WorldBackup.backup(this.bridge, this.bridge.config().backupsKeep);
+			return this.turnBackup;
+		} catch (Exception e) {
+			Tilde.LOGGER.error("[AI] backup failed", e);
+			throw new BridgeException("backup_failed", "大范围操作前备份失败，已取消本次操作：" + e.getMessage());
+		}
 	}
 
 	// ---------------------------------------------------------------- tools
@@ -495,7 +511,8 @@ public final class ToolRunner {
 		}
 		this.learnFrom(command);
 
-		List<String> risks = Danger.assess(command, this.dangerContext());
+		Danger.Assessment assessment = Danger.analyze(command, this.dangerContext(), () -> this.worldEditSize(true));
+		List<String> risks = assessment.risks();
 		if (!this.permitted(Danger.normalize(command), risks, !Danger.isReadOnly(command), reason)) {
 			JsonObject out = hint(false, "玩家没有允许这条命令。不要换个写法绕过；问玩家想怎么做。");
 			out.addProperty("executed", false);
@@ -504,15 +521,7 @@ public final class ToolRunner {
 			return out;
 		}
 
-		Path backup = null;
-		if (!Danger.isReadOnly(command)) {
-			try {
-				backup = this.manager.ensureBackup();
-			} catch (Exception e) {
-				Tilde.LOGGER.error("[AI] backup failed", e);
-				return hint(false, "写操作前的备份失败，所以没有执行：" + e.getMessage());
-			}
-		}
+		Path backup = this.backupIfLarge(assessment.largeEdit());
 
 		// The assistant reports results itself, so vanilla feedback is not copied into the chat.
 		JsonObject result = this.await(this.commands.run(command, this.as(), "auto", reason, CommandService.Feedback.NO_TEE));
@@ -757,7 +766,7 @@ public final class ToolRunner {
 	 * writes) in place of the files on disk. Load/tick functions run as the server, not as the player, so they are
 	 * judged without an executor.
 	 */
-	private List<String> autoRunRisks(final Path datapacks, final Path targetPack, final Map<Path, String> overlay) throws Exception {
+	private Danger.Assessment autoRunEffects(final Path datapacks, final Path targetPack, final Map<Path, String> overlay) throws Exception {
 		List<Path> dirs = new ArrayList<>(PackReader.directoryPacks(datapacks));
 		if (!dirs.contains(targetPack)) {
 			dirs.add(targetPack);
@@ -766,13 +775,16 @@ public final class ToolRunner {
 		Danger.Context base = this.dangerContext();
 		Danger.Context context = new Danger.Context(null, base.playersOnline(), () -> null, base.worldEditSelectionSize(), packs::function, packs::tag, base.modCommandRisk());
 		List<String> risks = new ArrayList<>();
+		boolean largeEdit = false;
 		for (String tag : List.of("minecraft:load", "minecraft:tick")) {
 			// No pack defines the tag: nothing runs automatically.
 			if (packs.tag(tag) != null) {
-				risks.addAll(Danger.assess("function #" + tag, context));
+				Danger.Assessment effects = Danger.analyze("function #" + tag, context, () -> null);
+				risks.addAll(effects.risks());
+				largeEdit |= effects.largeEdit();
 			}
 		}
-		return risks;
+		return new Danger.Assessment(risks, largeEdit);
 	}
 
 	private JsonObject writeDatapack(final String namespace, final @Nullable JsonElement filesJson) throws Exception {
@@ -796,8 +808,9 @@ public final class ToolRunner {
 		// Functions reachable from #minecraft:load / #minecraft:tick run on reload without passing through run().
 		// Judge what will run after this write (existing files with the new ones applied); ask only about new risks.
 		Path datapacks = pack.getParent();
-		List<String> risks = this.autoRunRisks(datapacks, pack, planned);
-		risks.removeAll(this.autoRunRisks(datapacks, pack, Map.of()));
+		Danger.Assessment plannedEffects = this.autoRunEffects(datapacks, pack, planned);
+		List<String> risks = new ArrayList<>(plannedEffects.risks());
+		risks.removeAll(this.autoRunEffects(datapacks, pack, Map.of()).risks());
 		String label = risks.isEmpty() ? "写入数据包 ai_" + namespace + " 并重载" : "reload（数据包 ai_" + namespace + " 会让 load/tick 自动运行危险命令）";
 		if (!this.permitted(label, risks, true, "")) {
 			JsonObject out = hint(false, "玩家没有允许写入这个会自动运行危险命令的数据包。");
@@ -806,13 +819,7 @@ public final class ToolRunner {
 			return out;
 		}
 
-		// Reload runs load functions, which may change the world: back up before writing anything.
-		try {
-			this.manager.ensureBackup();
-		} catch (Exception e) {
-			Tilde.LOGGER.error("[AI] backup failed", e);
-			return hint(false, "写数据包前的备份失败，所以没有写入：" + e.getMessage());
-		}
+		Path backup = this.backupIfLarge(plannedEffects.largeEdit());
 
 		for (Map.Entry<Path, String> entry : planned.entrySet()) {
 			Files.createDirectories(entry.getKey().getParent());
@@ -854,6 +861,9 @@ public final class ToolRunner {
 		JsonObject out = new JsonObject();
 		out.addProperty("ok", Json.getBool(result, "reloaded", false) && errors.isEmpty() && enabled);
 		out.addProperty("pack", "ai_" + namespace);
+		if (backup != null) {
+			out.addProperty("backup", backup.toString());
+		}
 		out.addProperty("written", planned.size());
 		out.addProperty("enabled", enabled);
 		out.add("function_errors", errors);

@@ -221,6 +221,10 @@ def gate_tests(base, token, game_dir):
     print("gates (direct tool calls)")
     tool = lambda name, arguments, **extra: call(base, token, "/tool", {"name": name, "arguments": arguments, "as": "console", **extra})[1]
     pack = game_dir / WORLD / "datapacks" / "ai_gate"
+    def backups():
+        return set((game_dir / "tilde" / "backups").glob("*.zip"))
+
+    previous = backups()
     tick_tag = {"data/minecraft/tags/function/tick.json": '{"values": ["ai_gate:loop"]}'}
 
     result = tool("write_datapack", {"namespace": "gate", "files": dict(tick_tag, **{"data/ai_gate/function/loop.mcfunction": "kill @e[type=item]"})})
@@ -229,6 +233,7 @@ def gate_tests(base, token, game_dir):
 
     result = tool("write_datapack", {"namespace": "gate", "files": dict(tick_tag, **{"data/ai_gate/function/loop.mcfunction": "# nothing yet"})})
     expect("harmless tick function is written without asking", result["result"].get("ok") and not result["confirmations"], result)
+    expect("harmless datapack leaves archives untouched", backups() == previous, result)
     result = tool("write_datapack", {"namespace": "gate", "files": {"data/ai_gate/function/loop.mcfunction": "kill @e[type=item]"}})
     expect("changing a function an existing tick tag runs asks first", result["confirmations"] and result["result"].get("denied"), result)
     content = (pack / "data" / "ai_gate" / "function" / "loop.mcfunction").read_text(encoding="utf-8")
@@ -287,6 +292,9 @@ def gate_tests(base, token, game_dir):
     call(base, token, "/run", {"command": 'summon armor_stand 2 -60 2 {Tags:["tilde_gate"]}', "as": "console"})
     result = tool("run", {"command": "kill @e[type=armor_stand,tag=tilde_gate]", "reason": "mode test"}, mode="bypass")
     expect("bypass: dangerous command runs without asking", not result["confirmations"] and result["result"].get("ok"), result)
+    expect("weather, time and kill leave archives untouched", backups() == previous, result)
+    result = tool("run", {"command": "fill 0 -60 0 16 -45 15 glass"}, mode="auto", confirm="deny")
+    expect("denied large edit makes no backup", result["result"].get("denied") and backups() == previous, result)
 
     # A mod's write asks once per command; no real mod here, so vanilla commands pose as one (treat_as_mod).
     trusted = game_dir / "tilde" / "memory" / "trusted_commands.json"

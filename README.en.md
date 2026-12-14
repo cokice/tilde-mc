@@ -28,7 +28,8 @@ With empty inventories and no prior conversation, we asked twice. DeepSeek selec
 ## Before using it in a real world
 
 - Aim at a block or entity before asking about it. Each message includes the target under your crosshair, its distance and either the block coordinates or the entity UUID.
-- **Auto** is the default. It runs ordinary commands without asking and requests confirmation for recognized risks. Use a separate backup. `/ai stop` stops further work. `/ai undo` can restore recorded blocks, inventory slots, time and weather, and remove newly spawned entities that are still loaded. Undo skips conflicting inventories and cannot revive entities or restore every third-party change. **Undo history expires when the world closes.**
+- **Auto** is the default. It runs ordinary commands without asking and requests confirmation for recognized risks. Tilde backs up a save only before edits estimated to cover **more than 4,096 blocks**, once per request. By default it retains one archive per save. Keep independent backups of important worlds.
+- `/ai stop` stops further work. `/ai undo` can restore recorded blocks, inventory slots, time and weather, and remove newly spawned entities that are still loaded. Undo skips conflicting inventories and cannot revive entities or restore every third-party change. **Undo history expires when the world closes.**
 - Requests may incur API charges. The model receives context such as world and player names, current state, tool feedback and conversation history. The client uploads a complete recording to the recognition endpoint on release. Press Esc while recording to cancel.
 - Tilde keeps up to eight completed exchanges per player and save. `/ai reset` clears this context. Separate logs and long-term memories remain. Keep keys, config, backups and logs private.
 

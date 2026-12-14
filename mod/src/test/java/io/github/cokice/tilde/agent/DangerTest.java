@@ -13,6 +13,50 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class DangerTest {
+	@ParameterizedTest
+	@ValueSource(strings = {
+		"tp @s 0 60 0", "kill @e", "summon sheep", "give @s stone 64", "clear @s", "weather rain",
+		"time set day", "setblock ~ ~ ~ stone", "fill 0 0 0 15 15 15 stone", "clone 0 0 0 15 15 15 20 0 0",
+		"execute as @a run execute at @s run fill ~ ~ ~ ~15 ~15 ~15 stone", "fill ^ ^ ^ ^2 ^2 ^2 stone",
+		"function unknown", "//set stone", "//paste -n", "//copy"
+	})
+	void skipsBackupUnlessLargeEditIsKnown(String command) {
+		assertFalse(Danger.analyze(command, SOLO, () -> 8000).largeEdit());
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {
+		"fill 0 0 0 4096 0 0 air", "clone from minecraft:the_nether 0 0 0 16 15 15 100 0 0",
+		"execute at @s run fill ~-10 ~-10 ~-10 ~10 ~10 ~10 stone", "fillbiome 0 0 0 30 30 30 plains"
+	})
+	void largeAreaTriggersBackup(String command) {
+		assertTrue(Danger.analyze(command, SOLO, () -> null).largeEdit());
+	}
+
+	@Test
+	void countsFunctionEditsOnceThroughExecuteAndTags() {
+		Danger.Context ctx = new Danger.Context("Steve", List.of("Steve"), () -> null, () -> null,
+			id -> List.of("fill 0 0 0 15 15 15 stone"), id -> List.of("a", "b"));
+		assertFalse(Danger.analyze("execute at @s run function a", ctx, () -> null).largeEdit());
+		assertFalse(Danger.analyze("execute at @s run execute if function a run say ok", ctx, () -> null).largeEdit());
+		assertTrue(Danger.analyze("function #test", ctx, () -> null).largeEdit());
+	}
+
+	@Test
+	void usesWorldEditSelectionOrClipboardIndependentlyOfPermission() {
+		Danger.Context ctx = new Danger.Context("Steve", List.of("Steve"), () -> null, () -> 2049, id -> null);
+		Danger.Assessment small = Danger.analyze("//set stone", ctx, () -> 8000);
+		assertFalse(small.largeEdit());
+		assertFalse(small.risks().isEmpty());
+		assertTrue(Danger.analyze("//stack 2", ctx, () -> null).largeEdit());
+		assertTrue(Danger.analyze("//stack -a 2 north", ctx, () -> null).largeEdit());
+		assertTrue(Danger.analyze("//paste -a", ctx, () -> 8000).largeEdit());
+		Danger.Context big = new Danger.Context("Steve", List.of("Steve"), () -> null, () -> 8000, id -> null);
+		assertTrue(Danger.analyze("//replace dirt stone", big, () -> null).largeEdit());
+		assertFalse(Danger.analyze("//center stone", big, () -> null).largeEdit());
+		assertFalse(Danger.analyze("//paste", big, () -> 100).largeEdit());
+	}
+
 	private static final Danger.Context SOLO = new Danger.Context("Steve", List.of("Steve"), () -> new double[] {100.5, 64.0, -20.5}, () -> null, id -> null);
 	private static final Danger.Context DUO = new Danger.Context("Steve", List.of("Steve", "Alex"), () -> new double[] {0, 64, 0}, () -> null, id -> null);
 

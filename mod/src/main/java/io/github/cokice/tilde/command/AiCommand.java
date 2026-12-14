@@ -187,7 +187,7 @@ public final class AiCommand {
 	private static final Map<String, String> MODE_DESCRIPTIONS = Map.of(
 		"manual", "每条会改变世界的命令都先问你",
 		"auto", "只有危险命令先问你",
-		"bypass", "从不询问，直接执行（仍会备份，只有部分改动可撤销）"
+		"bypass", "从不询问，直接执行（仅大范围编辑前备份，只有部分改动可撤销）"
 	);
 
 	public static final Map<String, String> EFFORT_DESCRIPTIONS = Map.of(
@@ -292,7 +292,7 @@ public final class AiCommand {
 		String label = Character.toUpperCase(mode.charAt(0)) + mode.substring(1);
 		MutableComponent text = Component.literal("[AI] 确认方式已切换为 " + label + "：" + MODE_DESCRIPTIONS.get(mode)).withStyle(ChatFormatting.GOLD);
 		if (mode.equals("bypass")) {
-			text.append(Component.literal("\n  注意：kill、大范围 fill、WorldEdit //set 等也会直接执行。改错了可以点回复后的 [撤销]，或用 .minecraft/" + BridgePaths.displayRoot() + "/backups/ 里的备份恢复。").withStyle(ChatFormatting.RED));
+			text.append(Component.literal("\n  kill、大范围 fill、WorldEdit //set 等都会直接执行。只有预计编辑超过 4096 格时才会备份到 .minecraft/" + BridgePaths.displayRoot() + "/backups/。kill 无法撤销。").withStyle(ChatFormatting.RED));
 		}
 		source.sendSystemMessage(text);
 		return 1;

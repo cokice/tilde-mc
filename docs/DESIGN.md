@@ -23,7 +23,7 @@ flowchart LR
 | [Tilde](../mod/src/main/java/io/github/cokice/tilde/Tilde.java) | 初始化模组，注册命令和网络事件，跟随存档启停服务 |
 | [PanelClient](../mod/src/client/java/io/github/cokice/tilde/client/panel/PanelClient.java) | 处理快捷键和面板事件。语音输入在客户端转写，只在用户发送后把文字交给游戏服务端 |
 | [PanelChannel](../mod/src/main/java/io/github/cokice/tilde/agent/PanelChannel.java) | 检查玩家权限、接收请求、处理确认，将状态和消息发回对应玩家 |
-| [AgentManager](../mod/src/main/java/io/github/cokice/tilde/agent/AgentManager.java) | 管理会话、线程、玩家快照、目录索引和备份 |
+| [AgentManager](../mod/src/main/java/io/github/cokice/tilde/agent/AgentManager.java) | 管理会话、线程、玩家快照和目录索引 |
 | [AgentSession](../mod/src/main/java/io/github/cokice/tilde/agent/AgentSession.java) | 执行模型和工具之间的循环。每次只处理同一玩家的一个请求 |
 | [ChatStream](../mod/src/main/java/io/github/cokice/tilde/agent/ChatStream.java) | 转发可见文本，按索引组装工具调用。收到完整结束标记和合法参数后，才把工具调用交给会话 |
 | [ToolRunner](../mod/src/main/java/io/github/cokice/tilde/agent/ToolRunner.java) | 执行工具、匹配确认规则、调用备份和记录可撤销内容 |

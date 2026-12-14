@@ -9,7 +9,6 @@ import io.github.cokice.tilde.service.LookTarget;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -30,7 +29,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.storage.LevelResource;
 import org.jspecify.annotations.Nullable;
 
-/** Owns the per-player conversations, the agent threads, the search catalog and the once-per-session backup. */
+/** Owns the per-player conversations, the agent threads and the search catalog. */
 public final class AgentManager {
 	private static final Pattern PROMPT_FIELD = Pattern.compile("\\{([a-z_]+)\\}");
 	private final Tilde bridge;
@@ -42,7 +41,6 @@ public final class AgentManager {
 	private final String promptTemplate;
 	private final Map<String, AgentSession> sessions = new ConcurrentHashMap<>();
 	private final ExecutorService threads;
-	private volatile @Nullable Path backup;
 	private final MemoryStore memory = new MemoryStore(BridgePaths.root().resolve("memory"));
 	private final UsageStore usage = new UsageStore(BridgePaths.root().resolve("usage.json"));
 	/** Last known DeepSeek balance ("¥23.50"), refreshed in the background; null until known. */
@@ -132,20 +130,11 @@ public final class AgentManager {
 		return this.catalog;
 	}
 
-	/** Called when a world starts: conversations and the backup flag belong to one world session. */
+	/** Called when a world starts: conversations belong to one world session. */
 	public void reset() {
 		this.sessions.keySet().forEach(this::stop);
 		this.sessions.clear();
-		this.backup = null;
 		this.worldKey = null;
-	}
-
-	/** Backs the world up once per session, before the first world-changing command. */
-	synchronized Path ensureBackup() throws Exception {
-		if (this.backup == null) {
-			this.backup = WorldBackup.backup(this.bridge, this.bridge.config().backupsKeep);
-		}
-		return this.backup;
 	}
 
 	public boolean isBusy(final String key) {

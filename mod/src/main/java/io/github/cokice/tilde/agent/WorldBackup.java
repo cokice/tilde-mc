@@ -5,17 +5,19 @@ import io.github.cokice.tilde.Tilde;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
-import java.util.List;
+import java.util.Comparator;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import java.util.zip.Deflater;
 import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -23,23 +25,23 @@ import net.minecraft.world.level.storage.LevelResource;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Zips the whole world before the first world-changing command of a session.
+ * Zips the whole world before a large edit. Serialize the pause/save/restore sequence across players.
  * Must not be called on the server thread: it waits for the server to flush the world.
  */
 public final class WorldBackup {
-	private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss");
+	private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss-SSS");
 
 	private WorldBackup() {
 	}
 
-	public static Path backup(final Tilde bridge, final int keep) throws Exception {
+	public static synchronized Path backup(final Tilde bridge, final int keep) throws Exception {
 		MinecraftServer server = bridge.onServer(s -> s).get(10, TimeUnit.SECONDS);
 		Path world = server.getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize();
 		Path dir = BridgePaths.root().resolve("backups");
 		Files.createDirectories(dir);
-		String prefix = world.getFileName() + "-";
-		Path target = dir.resolve(prefix + LocalDateTime.now().format(STAMP) + ".zip");
-		Path part = target.resolveSibling(target.getFileName() + ".part");
+		String worldName = world.getFileName().toString();
+		Path target = dir.resolve(worldName + "-" + LocalDateTime.now().format(STAMP) + ".zip");
+		Path part = Files.createTempFile(dir, "tilde-", ".part");
 
 		// Pause autosave so region files do not change while zipping, then flush everything to disk. Both tasks go
 		// straight onto the server queue, without onServer's start deadline: the restore must never be skipped, and
@@ -53,7 +55,13 @@ public final class WorldBackup {
 				throw new IOException("the game could not save the world");
 			}
 			zip(world, part);
-			Files.move(part, target, StandardCopyOption.REPLACE_EXISTING);
+			try (ZipFile archive = new ZipFile(part.toFile())) {
+				ZipEntry level = archive.getEntry(worldName + "/level.dat");
+				if (level == null || level.getSize() <= 0) {
+					throw new IOException("backup is missing level.dat");
+				}
+			}
+			Files.move(part, target);
 		} finally {
 			server.execute(() -> {
 				Boolean was = autosaveWas.get();
@@ -64,14 +72,25 @@ public final class WorldBackup {
 			Files.deleteIfExists(part);
 		}
 
-		try (Stream<Path> files = Files.list(dir)) {
-			List<Path> old = files.filter(p -> p.getFileName().toString().startsWith(prefix) && p.toString().endsWith(".zip")).sorted().toList();
-			for (int i = 0; i < old.size() - keep; i++) {
-				Files.deleteIfExists(old.get(i));
-			}
+		try {
+			prune(target, worldName, keep);
+		} catch (IOException e) {
+			Tilde.LOGGER.warn("[AI] could not prune older backups for {}", worldName, e);
 		}
 		Tilde.LOGGER.info("[AI] world backed up to {}", target);
 		return target;
+	}
+
+	/** Match only this save's generated names, including older timestamps without milliseconds. */
+	static void prune(final Path current, final String worldName, final int keep) throws IOException {
+		Pattern archive = Pattern.compile(Pattern.quote(worldName) + "-\\d{8}-\\d{6}(?:-\\d{3})?\\.zip");
+		try (Stream<Path> files = Files.list(current.getParent())) {
+			for (Path old : files.filter(p -> !p.equals(current) && archive.matcher(p.getFileName().toString()).matches())
+					.filter(p -> Files.isRegularFile(p, LinkOption.NOFOLLOW_LINKS))
+					.sorted(Comparator.reverseOrder()).skip(Math.max(1, keep) - 1L).toList()) {
+				Files.deleteIfExists(old);
+			}
+		}
 	}
 
 	/** Returns whether autosave was on in every dimension before the change. */
