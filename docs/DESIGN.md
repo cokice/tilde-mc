@@ -53,6 +53,23 @@ flowchart LR
 
 测试通过本地回环服务和模拟音频验证流式解析及录音逻辑。日常构建不需要真实密钥。检查测试结果可打开 `mod/build/reports/tests/test/index.html`。
 
+### 对比 DeepSeek 提示词
+
+在 `mod/` 下用 Python 3.10+ 运行 [prompt_eval.py](../mod/tools/prompt_eval.py)。脚本使用项目的系统提示、工具定义、虚构的玩家快照和预设反馈，记录模型下一步的回复或工具参数。它不连接游戏，也不会执行模型返回的命令。
+
+```sh
+python -X utf8 tools/prompt_eval.py
+python -X utf8 tools/prompt_eval.py --rescore build/results.jsonl
+```
+
+第一条离线检查模板和工具，第二条给已有的 JSONL 重新打分。**加上 `--live` 才会向 DeepSeek 官方接口发起付费请求**。可用 `DEEPSEEK_API_KEY`，或用 `--config` 指向 Tilde 的配置文件读取密钥、模型和推理档位。以下示例只测三个场景，各两次。
+
+```sh
+python -X utf8 tools/prompt_eval.py --live --effort high --cases hand inventory top_up --repeat 2 > build/results.jsonl
+```
+
+用 `--prompt` 指定另一份模板，保持工具定义、模型、档位和题目一致。比较时检查实际调用和回复。多一次只读查询也可能扣分，命中下一步不代表整个任务完成。
+
 需要联机验证时，再在**独立测试实例**启用 `test_api`。它只监听回环地址，能代表游戏执行操作。不要暴露端口或分享令牌。参见 [本机测试接口](../mod/README.md#开发)。
 
 ## 反馈问题
