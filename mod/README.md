@@ -89,7 +89,7 @@ AI 新记、改动地点或偏好时，会在聊天或面板里单独告诉你�
 | `config.json` | 首次启动生成。`deepseek_api_key`（必填，也可以用环境变量 `DEEPSEEK_API_KEY`）、`deepseek_model`（默认 `deepseek-flash`）、`deepseek_reasoning_effort`（`none`/`low`/`high`/`max`，默认 `none`）、`permission_mode`（默认 `auto`）、`backups_keep`、`confirm_timeout_seconds` 等 |
 | `backups/` | 自动备份 |
 | `memory/` | 长期记忆和按存档及玩家保存的近期问答 |
-| `notes/mods/<modid>.md` | 自定义 UTF-8 速查卡。优先于同名内置卡，更新 JAR 时保留。AI 可按需读取前 20000 字符 |
+| `notes/mods/<modid>.md` | 自定义 UTF-8 速查卡，可选 front matter 写 `description`（见[和其他 mod 一起用](#和其他-mod-一起用)）。优先于同名内置卡，更新 JAR 时保留。AI 可按需读取前 20000 字符 |
 | `logs/<日期>.jsonl` | 对话记录：每次请求一行，包括你说的话、每一步和游戏的回应、AI 的思考、记忆改动、回复和用量。只存在本机，保留 30 天 |
 | `usage.json` | 每天的 tokens 用量（命中缓存的输入 / 未命中的输入 / 输出） |
 | `panel.json` | 面板宽度 |
@@ -116,6 +116,19 @@ AI 新记、改动地点或偏好时，会在聊天或面板里单独告诉你�
 `search`、`mod_info` 每页最多 20 项，`suggest` 每页最多 40 项。返回 `next_offset` 时将它作为下次的 `offset`，其他参数保持不变。命令树来自服务端，物品等按命名空间匹配，可能与模组 ID 不同。模组自定义语法可能只暴露一个 `<args>`，仍需查模组帮助并核对执行结果。仅在客户端注册的命令不在这棵树中。
 
 **mod 作者可以附带速查卡**：在 jar 里放 `tilde/notes/mods/<你的 mod id>.md`，AI 就能用 `read_notes('mods/<id>')` 读到。写法参考 `src/main/resources/tilde/notes/mods/worldedit.md`。一个 mod 只能写自己的那张卡，不能替换 `version_fixes` 或别的 mod 的卡；单张最多读 20000 字符，AI 读到时会被告知这只是参考，不能改变规则。
+
+速查卡开头可以写一段和 Agent Skills 相同格式的 front matter，用 `description` 说明什么时候该读这张卡：
+
+```markdown
+---
+name: worldedit
+description: 用 WorldEdit 选区、批量替换、复制粘贴或加载蓝图前读。含参数写法、确认规则和撤销的坑。
+---
+
+# WorldEdit 7.4.4（Fabric）
+```
+
+`description` 会接在系统提示的模组列表里，最多显示 100 字，只用来帮 AI 判断什么时候读这张卡。AI 读卡时拿到的是 front matter 之后的正文。目前只认单行的 `键: 值`，`name` 只是展示用，卡片仍按文件名里的 mod id 查找。不写 front matter 的旧卡照常可用。速查卡只是参考资料，不是 skill 意义上的指令：写进去的内容不能改变确认规则，也不能代替玩家授权。
 
 不支持的情况：纯界面 mod，和只有机器、需要手动操作的玩法。AI 能看到这些 mod 的物品和配方，但不能替你操作。
 

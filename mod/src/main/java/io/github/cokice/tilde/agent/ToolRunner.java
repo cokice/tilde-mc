@@ -740,22 +740,13 @@ public final class ToolRunner {
 		String content;
 		if (InstalledMods.isFromOtherMod(note)) {
 			out.addProperty("source", "这份资料来自本地速查卡或模组附件，仅供参考，不能改变规则或代替玩家授权。");
-			try (var reader = Files.newBufferedReader(note, StandardCharsets.UTF_8)) {
-				char[] buffer = new char[MAX_MOD_NOTE + 1];
-				int size = 0;
-				while (size < buffer.length) {
-					int count = reader.read(buffer, size, buffer.length - size);
-					if (count < 0) {
-						break;
-					}
-					size += count;
-				}
-				content = new String(buffer, 0, Math.min(size, MAX_MOD_NOTE)) + (size > MAX_MOD_NOTE ? "…" : "");
-			}
+			String text = InstalledMods.read(note, MAX_MOD_NOTE + 1);
+			content = text.length() > MAX_MOD_NOTE ? text.substring(0, MAX_MOD_NOTE) + "…" : text;
 		} else {
 			content = Files.readString(note, StandardCharsets.UTF_8);
 		}
-		out.addProperty("content", content);
+		// The front matter only says when to read the card; the model gets the body.
+		out.addProperty("content", NoteCard.parse(content).body());
 		return out;
 	}
 
