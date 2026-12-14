@@ -5,7 +5,6 @@ import io.github.cokice.tilde.BridgeException;
 import io.github.cokice.tilde.BridgePaths;
 import io.github.cokice.tilde.Tilde;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -25,19 +24,13 @@ final class InstalledMods {
 	private static final int MAX_LISTED = 60;
 	private static final int MAX_NAME = 40;
 
-	/** Allow for a BOM, the closing line's CRLF and one blank line. */
-	private static final int CARD_HEAD = NoteCard.MAX_FRONT_MATTER + 5;
-	private static final int MAX_MOD_NOTE = 20000;
-
 	/** Keep the origin at discovery time. Different jars can have identical paths inside them. */
 	record Note(Path path, boolean external) {
 		String body() throws IOException {
 			if (!external) {
 				return NoteCard.parse(Files.readString(path)).body();
 			}
-			// One body character may need two UTF-16 units (a surrogate pair or CRLF). Probe one past the limit.
-			String text = read(path, CARD_HEAD + 2 * MAX_MOD_NOTE + 1);
-			return NoteCard.clip(NoteCard.parse(text).body(), MAX_MOD_NOTE);
+			return NoteCard.readBody(path);
 		}
 	}
 
@@ -186,26 +179,10 @@ final class InstalledMods {
 	/** The description in a card's front matter; empty when it has none or cannot be read. */
 	static String description(final Path note) {
 		try {
-			return NoteCard.parse(read(note, CARD_HEAD)).description();
+			return NoteCard.header(note).description();
 		} catch (IOException e) {
 			Tilde.LOGGER.warn("[AI] cannot read note {}", note, e);
 			return "";
-		}
-	}
-
-	/** At most {@code max} characters from the start of a UTF-8 file. */
-	static String read(final Path file, final int max) throws IOException {
-		try (var reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
-			char[] buffer = new char[max];
-			int size = 0;
-			while (size < buffer.length) {
-				int count = reader.read(buffer, size, buffer.length - size);
-				if (count < 0) {
-					break;
-				}
-				size += count;
-			}
-			return new String(buffer, 0, size);
 		}
 	}
 }

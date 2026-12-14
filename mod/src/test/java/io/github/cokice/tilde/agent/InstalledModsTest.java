@@ -83,8 +83,8 @@ class InstalledModsTest {
 	void readStopsAtTheLimit(@TempDir final Path dir) throws IOException {
 		Path file = dir.resolve("long.md");
 		Files.writeString(file, "字".repeat(100), StandardCharsets.UTF_8);
-		assertEquals("字".repeat(10), InstalledMods.read(file, 10));
-		assertEquals("字".repeat(100), InstalledMods.read(file, 1000));
+		assertEquals("字".repeat(10), NoteCard.read(file, 10));
+		assertEquals("字".repeat(100), NoteCard.read(file, 1000));
 	}
 
 	@Test

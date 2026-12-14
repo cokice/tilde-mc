@@ -1,19 +1,52 @@
 package io.github.cokice.tilde.agent;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * A reference card ({@code notes/**.md}) split into its front matter and body. The front matter uses the same shape as
+ * A reference card or player-installed skill split into front matter and body. The front matter has the same shape as
  * Agent Skills ({@code ---}, then {@code name:} and {@code description:} lines, then {@code ---}), so card authors can
  * use a format they already know. Only one-line {@code key: value} pairs are read; anything else in the block is
- * ignored. A card without front matter is all body. The content stays reference material, never instructions.
+ * ignored. A card without front matter is all body. The caller determines how the source may be used.
  */
 record NoteCard(Map<String, String> fields, String body) {
 	/** Longest description shown in the system prompt; cards come from other mods, so keep their text short. */
 	static final int MAX_DESCRIPTION = 100;
 	/** Raw UTF-16 units through the closing marker, before normalizing CRLF and excluding the optional BOM. */
 	static final int MAX_FRONT_MATTER = 4096;
+	/** Allow for a BOM, the closing line's CRLF and one blank line. */
+	private static final int CARD_HEAD = MAX_FRONT_MATTER + 5;
+	private static final int MAX_BODY = 20000;
+
+	static NoteCard header(final Path path) throws IOException {
+		return parse(read(path, CARD_HEAD));
+	}
+
+	static String readBody(final Path path) throws IOException {
+		// A body character can use two UTF-16 units (surrogate pair or CRLF). Probe one past the limit.
+		String text = read(path, CARD_HEAD + 2 * MAX_BODY + 1);
+		return clip(parse(text).body(), MAX_BODY);
+	}
+
+	/** At most {@code max} UTF-16 units from the start of a UTF-8 file. */
+	static String read(final Path file, final int max) throws IOException {
+		try (var reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
+			char[] buffer = new char[max];
+			int size = 0;
+			while (size < buffer.length) {
+				int count = reader.read(buffer, size, buffer.length - size);
+				if (count < 0) {
+					break;
+				}
+				size += count;
+			}
+			return new String(buffer, 0, size);
+		}
+	}
 
 	static NoteCard parse(final String text) {
 		String source = text.startsWith("\uFEFF") ? text.substring(1) : text;

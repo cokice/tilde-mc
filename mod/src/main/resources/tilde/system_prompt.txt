@@ -13,6 +13,8 @@
 
 {mods}
 
+{skills}
+
 以下是会变化的信息：
 当前世界：{world}；在线玩家：{players}。
 {memory}

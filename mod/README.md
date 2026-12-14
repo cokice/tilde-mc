@@ -9,7 +9,7 @@
 3. 单人世界要开启作弊（多人服务器要 op）。
 4. 默认确认方式是 Auto：AI 可以直接做普通的事，危险命令先问你。
 
-旧版 AI Bridge 用户请先移走旧 JAR。若已有 `ai-bridge/config.json` 或 `ai-bridge/memory/`，且尚未建立 `tilde/config.json`，Tilde 会继续使用原目录。此时请将下文的数据目录 `tilde/` 理解为 `ai-bridge/`。不会自行复制密钥，也不会导入旧聊天日志。
+旧版 AI Bridge 用户请先移走旧 JAR。若已有 `ai-bridge/config.json` 或 `ai-bridge/memory/`，且尚未建立 `tilde/config.json`，Tilde 会继续使用原目录。下文的 `tilde/` 数据目录在这种情况下指 `ai-bridge/`，**唯独 skill 始终安装在 `.minecraft/tilde/skills/`**。不会自行复制密钥，也不会导入旧聊天日志。
 
 非商用分享时，直接分发官方 JAR 即可，其中已包含许可和署名。修改后再分发也要保留 [NOTICE](../NOTICE) 中的署名行，并附上[许可](../LICENSE)或其官方链接。不要发送 `tilde` 文件夹，里面可能有你的密钥。
 
@@ -30,6 +30,7 @@
 | `/ai 记忆撤销 <编号>` | 撤销 AI 刚做的一次记忆改动（一般直接点那行后面的 [撤销]） |
 | `/ai 用量` | 最近 7 天每天用了多少 tokens（带比例条，悬停看细分）和账户余额 |
 | `/ai settings`（或 `/ai 设置`） | 设置页：确认方式、深度思考、模型、密钥是否已填、重新读取游戏资料、查看记忆 |
+| `/ai settings dump` | 重新读取游戏资料和已安装的 skill，安装或移除 skill 后无需重启游戏 |
 | `/ai settings thinking none` / `low` / `high` / `max` | 设置页的深度思考滑块有 关 / 低 / 高 / 最高 四档（`on` = 高，`off` = 关）。档位越高，AI 动手前想得越仔细，但更慢、费用更高。思考过程显示在“▸ N 步”里 |
 | `/ai settings mode manual` / `auto` / `bypass` | Manual 每条会改变世界的命令（含写数据包、撤销）都先问。Auto 默认只在危险命令前询问。Bypass 从不询问。三种模式都只在大范围编辑前备份，只有部分改动可撤销。确认时可以点 [本次都允许]，这次请求后面的不再问 |
 
@@ -75,7 +76,7 @@
 
 面板和 `/ai <需求>` 会把最近 8 轮成功的问答保存在游戏实例的 `tilde/memory/conversations/` 中。按存档文件夹名和玩家 UUID 分开，每条长文本截取前约 4000 字符。下次进同一存档，面板自动显示这些问答，提问时也会把它们作为上下文发给模型。不会重放工具操作或导入旧版日志。
 
-更新时替换 `mods/` 中的 JAR 即可。换整合包或游戏目录时，保留原来的 `tilde/memory/` 和 `tilde/notes/`。存档文件夹改名或玩家 UUID 改变也会影响续聊。
+更新时替换 `mods/` 中的 JAR 即可。换整合包或游戏目录时，保留原来的 `tilde/memory/`、`tilde/notes/` 和 `tilde/skills/`。存档文件夹改名或玩家 UUID 改变也会影响续聊。
 
 文件在 `.minecraft/tilde/memory/`，可以直接打开改：
 
@@ -95,15 +96,48 @@ AI 新记、改动地点或偏好时，会在聊天或面板里单独告诉你�
 | `backups/` | 自动备份 |
 | `memory/` | 长期记忆和按存档及玩家保存的近期问答 |
 | `notes/mods/<modid>.md` | 自定义 UTF-8 速查卡，可选 front matter 写 `description`（见[和其他 mod 一起用](#和其他-mod-一起用)）。优先于同名内置卡，更新 JAR 时保留。AI 可按需读取前 20000 字符 |
+| `skills/<名字>/SKILL.md` 或 `skills/<名字>.md` | 玩家安装的做事方法，可选 `mod` 限定适用模组。文件夹版可带附加资料 |
 | `logs/<日期>.jsonl` | 对话记录：每次请求一行，包括你说的话、每一步和游戏的回应、AI 的思考、记忆改动、回复和用量。只存在本机，保留 30 天 |
 | `usage.json` | 每天的 tokens 用量（命中缓存的输入 / 未命中的输入 / 输出） |
 | `panel.json` | 面板宽度 |
 
 ## AI 能用的工具
 
-`search`（按中英文名、ID 或模组查物品、方块、附魔、实体和命令）、`mod_info`（模组资料、命令树、近期用法）、`recipes`（实际加载的配方）、`suggest`、`check`、`run`、`inspect`（读玩家背包、方块、区域、实体）、`write_datapack`、`read_notes`（新版本写法纠正和模组速查卡）、`undo`、`remember` / `recall` / `forget`（长期记忆）。
+`search`（按中英文名、ID 或模组查物品、方块、附魔、实体和命令）、`mod_info`（模组资料、命令树、近期用法）、`recipes`（实际加载的配方）、`suggest`、`check`、`run`、`inspect`（读玩家背包、方块、区域、实体）、`write_datapack`、`read_notes`（新版本写法纠正、模组速查卡和玩家安装的 skill）、`undo`、`remember` / `recall` / `forget`（长期记忆）。
 
 定义在 `src/main/resources/tilde/tools.json`，系统提示在 `system_prompt.txt`，速查卡在 `notes/`。
+
+## 安装 skill
+
+把 UTF-8 文件放进游戏目录的 `tilde/skills/`，重新进入世界或执行 `/ai settings dump`。例如，下面两种写法任选一种。
+
+- 单文件版用 `tilde/skills/garden-path.md`。
+- 文件夹版用 `tilde/skills/garden-path/SKILL.md`，旁边可以放 `examples.md`。同名时优先使用文件夹版。
+
+以下内容可以直接保存为 `SKILL.md`。
+
+```markdown
+---
+name: garden-path
+description: 玩家想在两点之间铺一条随地形起伏的花园小路时使用
+mod: worldedit
+---
+
+先核对起点和终点，沿路线查看地面高度与已有建筑。
+让小路避开已有建筑，坡面用台阶衔接。铺好后检查路线是否连通。
+```
+
+头部和速查卡共用同一套解析规则。删掉 `mod: worldedit` 即可在所有整合包中使用。填写 `mod` 时，只有装了对应 ID 的模组，AI 才看得到这个 skill。整个头部也可以省略。名称取自文件夹名或去掉 `.md` 的文件名，最多 64 个小写英文字母或数字，可用单个 `-` 或 `_` 分隔。填写 `name` 时必须与该名称一致。
+
+系统提示的“已安装的 skill”按名称排序，最多列 30 个。描述只取单行前 100 个字符，供 AI 判断何时读取。进世界和 `/ai settings dump` 时更新目录，平时提问不会重新扫描。AI 可用 `read_notes()` 查所有可用主题，包括未列出的 skill。
+
+| AI 按需调用 | 读到的内容 |
+|---|---|
+| `read_notes('skills/garden-path')` | 去掉 front matter 的正文和附加资料路径 `files` |
+| `read_notes('skills/garden-path/examples.md')` | 同一文件夹中的示例。支持直接放在入口旁的 `.md`、`.txt` 文本，单个文档最多读 20000 个正文字符 |
+| `read_notes('mods/worldedit')` | WorldEdit 的命令语法和用法。速查卡位置不变，与同名 skill 互不覆盖 |
+
+AI 可以按 skill 里的方法完成你当前的请求。模组速查卡只供查阅。两者都不能替你授权或修改确认、权限和安全规则。Tilde 不运行 skill 脚本，命令和数据包仍分别通过 `run` 和 `write_datapack` 的检查。只安装你信任的说明文件，AI 读取的内容会随对话发给模型。
 
 ## 和其他 mod 一起用
 

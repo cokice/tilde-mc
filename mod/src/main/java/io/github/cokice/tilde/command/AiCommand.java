@@ -218,8 +218,9 @@ public final class AiCommand {
 				if (!allowed(c.getSource())) {
 					return 0;
 				}
+				Tilde.get().agent().refreshSkills();
 				Tilde.get().dump(c.getSource().getServer());
-				c.getSource().sendSystemMessage(Component.literal("[AI] 已重新读取游戏资料").withStyle(ChatFormatting.GOLD));
+				c.getSource().sendSystemMessage(Component.literal("[AI] 已重新读取游戏资料和 skill 目录").withStyle(ChatFormatting.GOLD));
 				return 1;
 			}));
 	}
@@ -263,7 +264,7 @@ public final class AiCommand {
 				: Component.literal("已设置").withStyle(ChatFormatting.WHITE));
 		text.append(Component.literal("\n游戏资料：").withStyle(ChatFormatting.YELLOW))
 			.append(Component.literal("每次进世界和 /reload 后自动读取 ").withStyle(ChatFormatting.WHITE))
-			.append(button("[重新读取]", "/ai settings dump", ChatFormatting.AQUA, "AI 查不到新装的 mod 物品或命令时用"));
+			.append(button("[重新读取]", "/ai settings dump", ChatFormatting.AQUA, "刷新游戏资料和已安装的 skill"));
 		text.append(Component.literal("\n长期记忆：").withStyle(ChatFormatting.YELLOW))
 			.append(button("[查看]", "/ai 记忆", ChatFormatting.AQUA, "地点、偏好、纠错经验"));
 		if (config.testApi) {

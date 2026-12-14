@@ -20,6 +20,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerPlayer;
@@ -36,6 +37,7 @@ public final class AgentManager {
 	private final Catalog catalog = new Catalog();
 	private final RecipeBook recipes = new RecipeBook();
 	private final String installedMods = InstalledMods.promptSection();
+	private volatile InstalledSkills skills = InstalledSkills.EMPTY;
 	private final DeepSeekClient client;
 	private final JsonArray toolSpecs;
 	private final String promptTemplate;
@@ -128,6 +130,15 @@ public final class AgentManager {
 
 	public Catalog catalog() {
 		return this.catalog;
+	}
+
+	/** Publish the lookup table and the stable prompt prefix together at world start or explicit refresh. */
+	public void refreshSkills() {
+		this.skills = InstalledSkills.scan(BridgePaths.skillsDirectory(), FabricLoader.getInstance()::isModLoaded);
+	}
+
+	InstalledSkills skills() {
+		return this.skills;
 	}
 
 	/** Called when a world starts: conversations belong to one world session. */
@@ -301,6 +312,7 @@ public final class AgentManager {
 		return renderPrompt(this.promptTemplate, Map.of(
 			"game_version", version,
 			"mods", this.installedMods.strip(),
+			"skills", this.skills.promptSection(),
 			"player", player == null ? "（控制台）" : player,
 			"world", world,
 			"players", players.isEmpty() ? "无" : players,
