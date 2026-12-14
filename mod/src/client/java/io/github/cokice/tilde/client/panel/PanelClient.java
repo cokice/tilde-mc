@@ -9,6 +9,8 @@ import io.github.cokice.tilde.Json;
 import io.github.cokice.tilde.Tilde;
 import io.github.cokice.tilde.agent.ChatOutput;
 import io.github.cokice.tilde.agent.Usage;
+import io.github.cokice.tilde.client.voice.QuickVoice;
+import io.github.cokice.tilde.client.voice.VoiceInput;
 import io.github.cokice.tilde.net.PanelPayloads;
 import java.util.ArrayList;
 import java.util.List;
@@ -39,6 +41,7 @@ public final class PanelClient {
 
 	private static int overlayTicks;
 	private static final PanelKey PANEL_KEY = new PanelKey();
+	private static final QuickVoice QUICK_VOICE = new QuickVoice();
 
 	private PanelClient() {
 	}
@@ -47,6 +50,10 @@ public final class PanelClient {
 		KeyMappingHelper.registerKeyMapping(OPEN_KEY);
 		HudElementRegistry.attachElementAfter(VanillaHudElements.OVERLAY_MESSAGE, Identifier.fromNamespaceAndPath("tilde", "thinking"),
 			(graphics, delta) -> {
+				if (QUICK_VOICE.active() && inWorld(Minecraft.getInstance())) {
+					VoiceHud.draw(graphics, Minecraft.getInstance().font, QUICK_VOICE, MODEL.busy());
+					return;
+				}
 				long since = MODEL.chatThinkingSince;
 				if (MODEL.current != null && MODEL.current.thinking() && !panelOpen()) {
 					since = MODEL.current.thinkingSince;
@@ -64,10 +71,22 @@ public final class PanelClient {
 		});
 		ClientTickEvents.END_CLIENT_TICK.register(PanelClient::tick);
 		ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> client.execute(() -> {
-			MODEL.clear();
+			clearSession();
 			warnAboutKeyConflict(client);
 		}));
-		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(MODEL::clear));
+		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(PanelClient::clearSession));
+	}
+
+	private static void clearSession() {
+		QUICK_VOICE.cancel();
+		MODEL.clear();
+	}
+
+	static void hello() {
+		JsonObject hello = new JsonObject();
+		hello.addProperty("action", "hello");
+		hello.addProperty("history", MODEL.entries.isEmpty());
+		sendAction(hello);
 	}
 
 	static boolean available() {
@@ -121,11 +140,35 @@ public final class PanelClient {
 		if (minecraft.player == null || !available()) {
 			return;
 		}
-		minecraft.gui.setScreen(new AiPanelScreen());
+		// A deliberate short press lets the player edit a transcript before sending it.
+		String draft = QUICK_VOICE.draft();
+		QUICK_VOICE.cancel();
+		AiPanelScreen screen = new AiPanelScreen();
+		minecraft.gui.setScreen(screen);
+		if (!draft.isEmpty() && minecraft.gui.screen() == screen) {
+			screen.input().setValue(draft);
+		}
 	}
 
 	private static boolean panelOpen() {
 		return Minecraft.getInstance().gui.screen() instanceof AiPanelScreen;
+	}
+
+	private static boolean inWorld(final Minecraft minecraft) {
+		return minecraft.player != null && minecraft.gui.screen() == null && minecraft.gui.overlay() == null && minecraft.isWindowActive();
+	}
+
+	public static boolean quickVoiceKey(final long window, final int action, final int key) {
+		if (!QUICK_VOICE.active() || action == InputConstants.RELEASE) {
+			return false;
+		}
+		Minecraft minecraft = Minecraft.getInstance();
+		return window == minecraft.getWindow().handle() && inWorld(minecraft) && !minecraft.gui.hud.isHidden()
+			&& available() && QUICK_VOICE.key(key, action, MODEL.busy(), PanelClient::ask);
+	}
+
+	private static void voiceError(final String message) {
+		chat(Component.literal(ChatOutput.PREFIX + message).withStyle(ChatFormatting.RED));
 	}
 
 	private static void tick(final Minecraft minecraft) {
@@ -133,12 +176,22 @@ public final class PanelClient {
 		while (OPEN_KEY.consumeClick()) {
 			clicked = true;
 		}
-		boolean allowed = minecraft.gui.screen() == null && minecraft.player != null && minecraft.isWindowActive();
-		PanelKey.Action action = PANEL_KEY.update(allowed, clicked, OPEN_KEY.isDown(), System.nanoTime());
-		if (action != PanelKey.Action.NONE && available()) {
+		boolean allowed = inWorld(minecraft);
+		boolean down = OPEN_KEY.isDown();
+		PanelKey.Action action = PANEL_KEY.update(allowed && QUICK_VOICE.voice() == null, clicked, down, System.nanoTime());
+		if (QUICK_VOICE.active()) {
+			QUICK_VOICE.tick(allowed && !minecraft.gui.hud.isHidden() && available(), down, PanelClient::voiceError);
+		}
+		if (action == PanelKey.Action.OPEN) {
 			open();
-			if (action == PanelKey.Action.RECORD && minecraft.gui.screen() instanceof AiPanelScreen screen) {
-				screen.startKeyVoice(true);
+		} else if (action == PanelKey.Action.RECORD && !minecraft.gui.hud.isHidden() && available()) {
+			try {
+				QUICK_VOICE.start(VoiceInput.start(Tilde.get().config()));
+				if (MODEL.entries.isEmpty()) {
+					hello();
+				}
+			} catch (VoiceInput.Failure e) {
+				voiceError(e.getMessage());
 			}
 		}
 		// Action bar text fades after a few seconds; keep the status visible while a request runs.
@@ -148,7 +201,7 @@ public final class PanelClient {
 	}
 
 	private static void showStatus(final Minecraft minecraft, final String status) {
-		if (!status.isEmpty()) {
+		if (!status.isEmpty() && !QUICK_VOICE.active()) {
 			minecraft.gui.hud.setOverlayMessage(Component.literal("AI " + status).withStyle(ChatFormatting.GOLD), false);
 		}
 	}

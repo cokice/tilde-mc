@@ -14,7 +14,7 @@ In this run, Minecraft rejected `time set sunset`. Tilde checked completions and
 1. Use Java 25, [Fabric Loader](https://fabricmc.net/use/installer/) 0.19.3 or newer and [Fabric API](https://modrinth.com/mod/fabric-api) for Minecraft Java 26.2. Place the [release JAR](https://github.com/cokice/tilde-mc/releases/latest) in the instance's `mods/` directory.
 2. Launch and quit the game once. Set `deepseek_api_key` in `tilde/config.json` or use the `DEEPSEEK_API_KEY` environment variable. Restart Minecraft. When upgrading from AI Bridge, remove its JAR and keep its data folder. Existing installations continue to use `ai-bridge/` until a new `tilde/config.json` exists.
 3. Open a single-player test world with cheats enabled. Press the grave accent key (the key sharing <kbd>~</kbd> on US keyboards) or type `/ai`. In multiplayer, the server needs Tilde, Fabric API and the model key. Players need operator permissions.
-4. Select **设置 → Manual** to review world changes before execution. Try `把时间调到日落` (set the time to sunset). Hold the panel key for 0.3 seconds to dictate, release to transcribe, then press Enter to send. Voice input requires a local client key.
+4. Select **设置 → Manual** to review world changes before execution. Try `把时间调到日落` (set the time to sunset). Hold the panel key for 0.3 seconds to speak while moving. Release to see the text above the hotbar. Press Enter to send, Esc to cancel, or tap the panel key to edit. Voice input requires a local client key.
 
 ## What does “survival gear” mean?
 

@@ -50,7 +50,6 @@ public final class AiPanelScreen extends Screen {
 	private static final int LINE = 10;
 	private static final int MARGIN = 4;
 	private static final int MIN_WIDTH = 150;
-	private static final int INPUT_LIMIT = 1000;
 	private static final int BUTTON_WIDTH = 18;
 	private static final int BUTTON_GAP = 3;
 	private static final int INPUT_HEIGHT = 17;
@@ -83,7 +82,6 @@ public final class AiPanelScreen extends Screen {
 	private final List<Hit> hits = new ArrayList<>();
 	private MultiLineEditBox input;
 	private boolean keyVoice;
-	private boolean quickVoice;
 	private long panelKeySince;
 	private @Nullable CharacterEvent pendingCharacter;
 	private int lastTotal;
@@ -126,10 +124,7 @@ public final class AiPanelScreen extends Screen {
 		this.placeColumn();
 		this.createInput();
 		open = this;
-		var hello = new com.google.gson.JsonObject();
-		hello.addProperty("action", "hello");
-		hello.addProperty("history", PanelClient.MODEL.entries.isEmpty());
-		PanelClient.sendAction(hello);
+		PanelClient.hello();
 	}
 
 	/** The native multiline editor fixes its wrap width at construction. Reflow on resize only. */
@@ -141,7 +136,7 @@ public final class AiPanelScreen extends Screen {
 		}
 		this.input = MultiLineEditBox.builder().setX(this.left + PAD).setShowDecorations(false).setShowBackground(false)
 			.setPlaceholder(Component.literal("回车发送")).build(this.font, this.inputWidth(), INPUT_HEIGHT, Component.literal("AI"));
-		this.input.setCharacterLimit(INPUT_LIMIT);
+		this.input.setCharacterLimit(VoiceInput.INPUT_LIMIT);
 		this.input.setValueListener(value -> this.sizeInput());
 		this.input.setValue(text);
 		this.field().seekCursor(Whence.ABSOLUTE, cursor);
@@ -208,16 +203,15 @@ public final class AiPanelScreen extends Screen {
 			this.cancelVoice();
 			this.suppressEnter = false;
 		} else if (this.panelKeySince != 0 && !this.keyVoice && System.nanoTime() - this.panelKeySince >= PanelKey.HOLD_NANOS) {
-			this.startKeyVoice(false);
+			this.startKeyVoice();
 		} else if (this.voice != null) {
 			VoiceInput.Result result = this.voice.result();
 			if (result != null) {
 				this.voice = null;
-				this.quickVoice = false;
 				if (!result.error().isEmpty()) {
 					this.voiceError(result.error());
-				} else if (this.input.getValue().length() + result.text().length() > INPUT_LIMIT) {
-					this.voiceError("加上录音会超过 " + INPUT_LIMIT + " 字，请分段说。原文已保留");
+				} else if (this.input.getValue().length() + result.text().length() > VoiceInput.INPUT_LIMIT) {
+					this.voiceError("加上录音会超过 " + VoiceInput.INPUT_LIMIT + " 字，请分段说。原文已保留");
 				} else {
 					// Use the current cursor and keep any text selected while ASR was running.
 					MultilineTextField field = this.field();
@@ -236,7 +230,6 @@ public final class AiPanelScreen extends Screen {
 	}
 
 	private void cancelVoice() {
-		this.quickVoice = false;
 		this.keyVoice = false;
 		this.panelKeySince = 0;
 		this.pendingCharacter = null;
@@ -255,18 +248,16 @@ public final class AiPanelScreen extends Screen {
 		}
 	}
 
-	void startKeyVoice(final boolean quick) {
+	private void startKeyVoice() {
 		this.panelKeySince = 0;
 		this.pendingCharacter = null;
 		this.keyVoice = true;
 		if (this.voice == null && !this.settingsOpen && this.minecraft.isWindowActive()) {
 			this.beginVoice();
-			this.quickVoice = quick && this.voice != null;
 		}
 	}
 
 	private void releaseVoice() {
-		this.quickVoice = false;
 		this.keyVoice = false;
 		if (this.voice != null && this.voice.held()) {
 			if (this.minecraft.isWindowActive()) {
@@ -308,13 +299,6 @@ public final class AiPanelScreen extends Screen {
 		this.placeColumn();
 		if (this.input.getWidth() != this.inputWidth()) {
 			this.createInput();
-		}
-		if (this.quickVoice && this.voice != null) {
-			int x = this.width / 2 - 88;
-			int y = this.height - HUD_HEIGHT - 20;
-			graphics.fill(x, y, x + 176, y + 19, BACKGROUND);
-			this.voiceStatus(graphics, x + PAD, x + 176 - PAD, y + 5, this.voice);
-			return;
 		}
 		List<Line> lines = this.settingsOpen ? List.of() : this.layout(this.panelWidth - PAD * 2);
 		int total = lines.stream().mapToInt(Line::height).sum();
@@ -400,26 +384,7 @@ public final class AiPanelScreen extends Screen {
 			graphics.setTooltipForNextFrame(Component.literal("发送（Enter）"), mouseX, mouseY);
 		}
 		if (this.voice != null) {
-			this.voiceStatus(graphics, this.left + PAD, this.right - PAD, this.input.getY() - 16, this.voice);
-		}
-	}
-
-	private void voiceStatus(final GuiGraphicsExtractor graphics, final int left, final int right, final int y, final VoiceInput recording) {
-		int seconds = recording.seconds();
-		String status = !recording.held() ? "识别中…" : seconds < 0 ? "准备中…" : seconds >= VoiceInput.MAX_SECONDS
-			? "请松开识别" : "录音 " + seconds + "s";
-		graphics.text(this.font, status, left, y, recording.held() ? RED : GOLD);
-		int end = right - this.font.width("Esc 取消");
-		graphics.text(this.font, "Esc 取消", end, y, GRAY);
-		if (recording.held() && seconds >= 0 && seconds < VoiceInput.MAX_SECONDS) {
-			int[] bars = recording.waveform();
-			int x0 = left + this.font.width(status) + 5;
-			int count = Math.min(bars.length, (end - x0 - 4) / 3);
-			for (int i = 0; i < count; i++) {
-				int amplitude = bars[bars.length - count + i];
-				int x = (x0 + end - 4 - count * 3) / 2 + i * 3;
-				graphics.fill(x, y + 4 - amplitude, x + 2, y + 5 + amplitude, amplitude == 0 ? DARK : AQUA);
-			}
+			VoiceHud.status(graphics, this.font, this.left + PAD, this.right - PAD, this.input.getY() - 16, this.voice);
 		}
 	}
 
@@ -958,9 +923,6 @@ public final class AiPanelScreen extends Screen {
 
 	@Override
 	public boolean mouseClicked(final MouseButtonEvent event, final boolean doubleClick) {
-		if (this.quickVoice) {
-			return true;
-		}
 		if (event.button() == 0 && this.onButton(this.sendX(), event.x(), event.y())) {
 			if (this.canSend()) {
 				this.send();
@@ -1032,9 +994,6 @@ public final class AiPanelScreen extends Screen {
 
 	@Override
 	public boolean mouseScrolled(final double x, final double y, final double scrollX, final double scrollY) {
-		if (this.quickVoice) {
-			return true;
-		}
 		if (this.input.isMouseOver(x, y) && this.input.maxScrollAmount() > 0) {
 			this.input.setScrollAmount(this.input.scrollAmount() - scrollY * 9);
 			return true;
@@ -1062,20 +1021,10 @@ public final class AiPanelScreen extends Screen {
 		}
 		boolean empty = this.input.getValue().isEmpty();
 		if (key == 256 && (this.voice != null || this.panelKeySince != 0)) {
-			boolean close = this.quickVoice;
 			this.cancelVoice();
-			if (close) {
-				this.onClose();
-			}
 			return true;
 		}
 		if (PanelClient.OPEN_KEY.matches(event) && (this.keyVoice || this.panelKeySince != 0)) {
-			return true;
-		}
-		if (this.quickVoice) {
-			if (key == 257 || key == 335) {
-				this.suppressEnter = true;
-			}
 			return true;
 		}
 		if (key == 257 || key == 335) {
