@@ -1,6 +1,5 @@
 package io.github.cokice.tilde.agent;
 
-import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import io.github.cokice.tilde.Json;
 import io.github.cokice.tilde.Tilde;
@@ -10,8 +9,7 @@ public final class PanelOutput implements AgentSession.Output {
 	private final Tilde bridge;
 	private final String player;
 	private final String request;
-	private final JsonArray undoIds = new JsonArray();
-	private int changedBlocks;
+	private final UndoSummary undo = new UndoSummary();
 
 	public PanelOutput(final Tilde bridge, final String player, final String request) {
 		this.bridge = bridge;
@@ -61,11 +59,8 @@ public final class PanelOutput implements AgentSession.Output {
 		if (!detail.isEmpty()) {
 			event.addProperty("detail", detail);
 		}
-		if (result.has("undo_id")) {
-			synchronized (this.undoIds) {
-				this.undoIds.add(result.get("undo_id"));
-				this.changedBlocks += Json.getInt(result, "changed_blocks", 0);
-			}
+		synchronized (this.undo) {
+			this.undo.step(result);
 		}
 		this.send(event);
 	}
@@ -124,10 +119,13 @@ public final class PanelOutput implements AgentSession.Output {
 	}
 
 	private void addUndo(final JsonObject event) {
-		synchronized (this.undoIds) {
-			if (!this.undoIds.isEmpty()) {
-				event.add("undo_ids", this.undoIds.deepCopy());
-				event.addProperty("changed_blocks", this.changedBlocks);
+		synchronized (this.undo) {
+			var ids = this.undo.ids();
+			if (!ids.isEmpty()) {
+				event.add("undo_ids", Json.strings(ids));
+				var total = this.undo.total();
+				event.addProperty("changed_blocks", total.blocks());
+				event.addProperty("undo_summary", total.describe(false));
 			}
 		}
 	}

@@ -13,6 +13,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class LevelMixin {
 	@Inject(method = "setBlock(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;II)Z", at = @At("HEAD"))
 	private void tilde$recordForUndo(final BlockPos pos, final BlockState state, final int flags, final int updateLimit, final CallbackInfoReturnable<Boolean> cir) {
-		UndoRecorder.beforeSetBlock((Level) (Object) this, pos);
+		UndoRecorder.beforeSetBlock((Level) (Object) this, pos, state);
 	}
 }

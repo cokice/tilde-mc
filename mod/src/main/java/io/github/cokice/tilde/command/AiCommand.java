@@ -187,7 +187,7 @@ public final class AiCommand {
 	private static final Map<String, String> MODE_DESCRIPTIONS = Map.of(
 		"manual", "每条会改变世界的命令都先问你",
 		"auto", "只有危险命令先问你",
-		"bypass", "从不询问，直接执行（仍会备份、可撤销）"
+		"bypass", "从不询问，直接执行（仍会备份，只有部分改动可撤销）"
 	);
 
 	public static final Map<String, String> EFFORT_DESCRIPTIONS = Map.of(
@@ -366,12 +366,12 @@ public final class AiCommand {
 		return removed ? 1 : 0;
 	}
 
-	/** Restores the blocks changed by one assistant request (newest change first). */
+	/** Restores the changes recorded for one assistant request (newest change first). */
 	private static int undo(final CommandSourceStack source, final List<String> ids) {
 		if (!allowed(source)) {
 			return 0;
 		}
-		source.sendSystemMessage(Component.literal("[AI] " + AgentActions.undo(source.getServer(), ids)).withStyle(ChatFormatting.GOLD));
+		source.sendSystemMessage(Component.literal("[AI] " + AgentActions.undo(source.getServer(), source.getPlayer(), ids)).withStyle(ChatFormatting.GOLD));
 		return ids.isEmpty() ? 0 : 1;
 	}
 

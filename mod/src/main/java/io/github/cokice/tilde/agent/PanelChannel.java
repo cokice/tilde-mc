@@ -179,7 +179,7 @@ public final class PanelChannel {
 				for (JsonElement id : action.has("ids") ? action.getAsJsonArray("ids") : new JsonArray()) {
 					ids.add(id.getAsString());
 				}
-				notice(player, AgentActions.undo(server, ids), false);
+				notice(player, AgentActions.undo(server, player, ids), false);
 			}
 			case "set_mode" -> {
 				String mode = Json.getString(action, "mode", "auto");

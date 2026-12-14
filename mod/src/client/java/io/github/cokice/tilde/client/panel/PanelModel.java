@@ -29,7 +29,7 @@ final class PanelModel {
 		final List<Step> steps = new ArrayList<>();
 		boolean expanded;
 		List<String> undoIds = List.of();
-		int changedBlocks;
+		String undoSummary = "";
 		@Nullable String retry;
 		/** Tokens this request used (arrives just before the reply). */
 		@Nullable Usage usage;

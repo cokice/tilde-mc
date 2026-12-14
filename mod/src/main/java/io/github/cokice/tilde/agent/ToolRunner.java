@@ -537,7 +537,8 @@ public final class ToolRunner {
 
 		JsonObject out = new JsonObject();
 		out.addProperty("ok", ok);
-		for (String key : List.of("result_value", "changed_blocks", "inventory_changes", "undo_id", "undo_unavailable", "warning")) {
+		for (String key : List.of("result_value", "changed_blocks", "inventory_changes", "changed_inventory_slots", "spawned_entities",
+			"time_changed", "weather_changed", "undo_id", "undo_unavailable", "warning")) {
 			if (result.has(key)) {
 				out.add(key, result.get(key));
 			}
@@ -552,14 +553,15 @@ public final class ToolRunner {
 			if (stop != null) {
 				stop.entrySet().forEach(e -> out.add(e.getKey(), e.getValue()));
 			}
-		} else if (!Danger.isReadOnly(command) && !result.has("undo_unavailable") && this.runsModCommand(command)) {
+		} else if (result.has("undo_unavailable")) {
+			out.add("undo_warning", result.get("undo_unavailable"));
+		} else if (!Danger.isReadOnly(command) && this.runsModCommand(command)) {
 			// A mod can change the world without going through Level.setBlock, so the count may be only part of what changed.
 			int changed = Json.getInt(result, "changed_blocks", 0);
-			out.addProperty("undo_warning", undoWarning(changed));
-			out.addProperty("hint", "系统已经把 undo_warning 告诉玩家。用 inspect 核对实际结果，回复里不要说这次改动能完全撤销。"
-				+ (changed > 0 ? "undo('" + Json.getString(result, "undo_id", "") + "') 只能还原记录到的 " + changed + " 格。" : ""));
-		} else if (Json.getInt(result, "changed_blocks", 0) > 0) {
-			out.addProperty("hint", "改了 " + Json.getInt(result, "changed_blocks", 0) + " 格方块；用 inspect 核对结果，不满意可用 undo('" + Json.getString(result, "undo_id", "") + "')。");
+			out.addProperty("undo_warning", undoWarning(changed, result.has("undo_id")));
+			out.addProperty("hint", "系统已经把 undo_warning 告诉玩家。用 inspect 核对实际结果，回复里不要说这次改动能完全撤销。");
+		} else if (result.has("undo_id")) {
+			out.addProperty("hint", "用 inspect 核对结果。可用 undo('" + result.get("undo_id").getAsString() + "') 撤销记录到的改动。");
 		}
 		return out;
 	}
@@ -577,9 +579,10 @@ public final class ToolRunner {
 	}
 
 	/** Shown to the player. No spaces: chat and the panel only break a line at its last space, however early that is. */
-	private static String undoWarning(final int changed) {
+	private static String undoWarning(final int changed, final boolean recorded) {
 		return "这条mod命令可能用自己的方式改世界，"
-			+ (changed > 0 ? "系统只记录到" + changed + "格方块改动，撤销按钮可能只还原这部分。" : "系统没有记录到方块改动，撤销按钮可能无效。")
+			+ (changed > 0 ? "系统只记录到" + changed + "格方块改动，撤销可能不完整。"
+				: recorded ? "系统没有记录到方块改动，只能撤销已记录的其他变化。" : "系统没有记录到可撤销的改动。")
 			+ "如果这个mod有自己的撤销命令，就用它。";
 	}
 
@@ -717,12 +720,18 @@ public final class ToolRunner {
 	}
 
 	private JsonObject undo(final String undoId) throws Exception {
-		if (!this.permitted("撤销 " + undoId + "（还原方块）", List.of(), true, "")) {
+		if (!this.permitted("撤销 " + undoId + "（还原已记录的改动）", List.of(), true, "")) {
 			JsonObject out = hint(false, "玩家没有允许撤销。");
 			out.addProperty("denied", true);
 			return out;
 		}
-		return this.await(this.bridge.onServer(server -> this.bridge.undo().undo(server, undoId)));
+		JsonObject result = this.await(this.bridge.onServer(server -> this.bridge.undo().undo(server, undoId,
+			CommandService.resolveExecutor(server, this.as()).player())));
+		result.add("undone_id", result.remove("undo_id"));
+		if (Json.getBool(result, "partial", false)) {
+			result.addProperty("hint", "部分改动未恢复。检查跳过的背包槽位、方块和未找到的实体数量，向玩家说明。");
+		}
+		return result;
 	}
 
 	private JsonObject readNotes(final String topic) throws IOException {

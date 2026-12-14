@@ -132,7 +132,7 @@
  },
  {
   "name": "run",
-  "description": "以玩家身份执行一条命令（~ 坐标相对玩家）。会自动先检查，不通过不执行；危险命令会先问用户。返回游戏反馈；改了方块会返回 undo_id。",
+  "description": "以玩家身份执行一条命令（~ 坐标相对玩家）。会自动先检查，不通过不执行；危险命令会先问用户。记录到方块、背包、新生成实体、时间或天气变化时返回 undo_id，仅限本次世界会话。",
   "parameters": {
    "type": "object",
    "properties": {
@@ -152,7 +152,7 @@
  },
  {
   "name": "inspect",
-  "description": "读取游戏里的实际状态（只读）。kind=player：位置、朝向、背包（含附魔）；block：某格方块状态；box：区域方块统计（mode=list 给逐格）；entities：用选择器查实体。改变世界后用它核对结果。",
+  "description": "读取游戏里的实际状态（只读）。kind=player：位置、朝向、准星目标 looking_at、背包（含附魔）；block：某格方块状态；box：区域方块统计（mode=list 给逐格）；entities：用选择器或 UUID 查实体。改变世界后用它核对结果。",
   "parameters": {
    "type": "object",
    "properties": {
@@ -258,7 +258,7 @@
  },
  {
   "name": "undo",
-  "description": "撤销某次 run 对方块的修改（用 run 返回的 undo_id）。WorldEdit 的修改请用 run('//undo')。",
+  "description": "使用 run 返回的 undo_id，按从新到旧的顺序撤销已记录的改动。可恢复方块、背包、时间和天气，移除新生成且仍能找到的实体。不能复活或还原原有实体。partial=true 表示有跳过的改动。退出世界后不能撤销。WorldEdit 请用 run('//undo')。",
   "parameters": {
    "type": "object",
    "properties": {

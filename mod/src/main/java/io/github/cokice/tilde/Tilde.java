@@ -132,6 +132,7 @@ public class Tilde implements ModInitializer {
 	private void onServerStopping(final MinecraftServer server) {
 		this.agent.reset();
 		this.stopHttp();
+		this.undo.clear();
 		this.server = null;
 	}
 

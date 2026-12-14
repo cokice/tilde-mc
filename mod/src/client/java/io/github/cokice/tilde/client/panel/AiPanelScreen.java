@@ -638,7 +638,7 @@ public final class AiPanelScreen extends Screen {
 	private static String modeTooltip(final String mode) {
 		return switch (mode) {
 			case "manual" -> "Manual：每条会改变世界的命令都先问你";
-			case "bypass" -> "Bypass：从不询问，直接执行（仍会备份、可撤销）";
+			case "bypass" -> "Bypass：从不询问，直接执行。仍会备份，只有部分改动可撤销。";
 			default -> "Auto：只有危险命令先问你";
 		};
 	}
@@ -825,7 +825,7 @@ public final class AiPanelScreen extends Screen {
 			row.add(new Segment("[撤销]", GREEN, () -> {
 				PanelClient.undo(entry.undoIds);
 				entry.undoIds = List.of();
-			}, "撤销这次改动的 " + entry.changedBlocks + " 格方块"));
+			}, ChatOutput.undoTooltip(entry.undoSummary)));
 		}
 		if (entry.retry != null) {
 			String retry = entry.retry;

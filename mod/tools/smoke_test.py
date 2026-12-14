@@ -167,6 +167,8 @@ def write_tests(base, token, game_dir):
     result = run("fill 0 -60 0 4 -58 4 stone")
     expect("run fill reports 75 changed blocks", result.get("changed_blocks") == 75 and "undo_id" in result, result)
     undo_id = result.get("undo_id")
+    repeat = run("fill 0 -60 0 4 -58 4 stone")
+    expect("unchanged blocks leave no snapshot", repeat.get("changed_blocks") == 0 and "undo_id" not in repeat, repeat)
 
     _, box = call(base, token, "/inspect", {"kind": "box", "from": [0, -60, 0], "to": [4, -58, 4], "dimension": "minecraft:overworld"})
     expect("inspect box after fill = 75 stone", box.get("block_counts", {}).get("minecraft:stone") == 75, box)
@@ -181,11 +183,22 @@ def write_tests(base, token, game_dir):
     result = run("give @s diamond")
     expect("run give as console fails without executing silently", result.get("ok") is False and result.get("executed") is True, result)
 
-    result = run("summon cow 2 -60 2")
-    expect("run summon", result.get("ok") is True, result)
-    _, entities = call(base, token, "/inspect", {"kind": "entities", "selector": "@e[type=cow]", "as": "console"})
-    expect("inspect entities finds cow", entities.get("total", 0) >= 1, entities)
-    run("kill @e[type=cow]")
+    cows = lambda: call(base, token, "/inspect", {"kind": "entities", "selector": "@e[type=cow,tag=tilde_test]", "as": "console"})[1]
+    previous = cows()["total"]
+    result = run('summon cow 2 -60 2 {NoAI:1b,Tags:["tilde_test"]}')
+    expect("run summon creates one undoable entity", result.get("spawned_entities") == 1 and "undo_id" in result, result)
+    expect("inspect entities finds cow", cows()["total"] == previous + 1)
+    _, undo = call(base, token, "/undo", {"undo_id": result.get("undo_id", "")})
+    expect("undo removes only the summoned cow", undo.get("removed_entities") == 1 and cows()["total"] == previous, undo)
+    _, again = call(base, token, "/undo", {"undo_id": result.get("undo_id", "")})
+    expect("undo is single-use", again.get("error", {}).get("code") == "unknown_undo_id", again)
+
+    for command, field in [("time add 1200", "time"), ("weather thunder 42s", "weather")]:
+        result = run(command)
+        expect("track " + command, result.get(field + "_changed") and "undo_id" in result, result)
+        _, undo = call(base, token, "/undo", {"undo_id": result.get("undo_id", "")})
+        expect("undo " + command, undo.get("restored_" + field) and not undo.get("partial"), undo)
+    expect("time query leaves no snapshot", "undo_id" not in run("time query time"))
 
     result = run("ai settings mode bypass")
     expect("bridge command blocked", result.get("error", {}).get("code") == "blocked", result)
@@ -270,7 +283,9 @@ def gate_tests(base, token, game_dir):
     result = tool("run", {"command": "weather clear", "reason": "mode test"}, mode="manual", confirm="approve_all",
                   then=[{"name": "run", "arguments": {"command": "time set day", "reason": "mode test"}}])
     expect("manual: [本次都允许] covers the rest of the request", len(result["confirmations"]) == 1 and result["then"][0].get("ok"), result)
-    result = tool("run", {"command": "kill @e[type=item]", "reason": "mode test"}, mode="bypass")
+    # Don't rely on loot left by earlier tests. Undo now discards the spawned cow without drops.
+    call(base, token, "/run", {"command": 'summon armor_stand 2 -60 2 {Tags:["tilde_gate"]}', "as": "console"})
+    result = tool("run", {"command": "kill @e[type=armor_stand,tag=tilde_gate]", "reason": "mode test"}, mode="bypass")
     expect("bypass: dangerous command runs without asking", not result["confirmations"] and result["result"].get("ok"), result)
 
     # A mod's write asks once per command; no real mod here, so vanilla commands pose as one (treat_as_mod).
@@ -286,7 +301,8 @@ def gate_tests(base, token, game_dir):
     result = as_mod("weather clear", confirm="approve")
     expect("allowed mod command runs", result["confirmations"] and result["result"].get("ok"), result)
     expect("allowed mod command is remembered with its version", keys() == ["smoke_mod@?:weather clear"], keys())
-    expect("mod command with no recorded change warns about undo", "没有记录到" in result["result"].get("undo_warning", ""), result)
+    expect("mod weather change warns about limited undo", result["result"].get("weather_changed")
+           and "没有记录到方块" in result["result"].get("undo_warning", ""), result)
     expect("undo warning has no spaces to wrap at", " " not in result["result"].get("undo_warning", " "), result)
     result = as_mod("weather clear 100")
     expect("same mod command is not asked again", not result["confirmations"] and result["result"].get("ok"), result)
@@ -367,13 +383,21 @@ def player_tests(base, token):
     print("player")
     me = players[0]
     run = lambda command: call(base, token, "/run", {"command": command, "as": me, "reason": "smoke test"})[1]
+    inspect = lambda: call(base, token, "/inspect", {"kind": "player", "name": me})[1]
+    expect("player reports the current crosshair target or a miss", bool(inspect().get("looking_at")))
     run("clear @s minecraft:coal")
-    result = run("give @s minecraft:coal 3")
-    expect("give reports +3 coal", "+3 minecraft:coal" in result.get("inventory_changes", []), result)
+    before = inspect()["inventory"]
+    given = run("give @s minecraft:coal 3")
+    expect("give reports +3 coal", "+3 minecraft:coal" in given.get("inventory_changes", []), given)
+    with_coal = inspect()["inventory"]
     result = run("clear @s minecraft:coal 0")
-    expect("clear ... 0 reports no change", result.get("inventory_changes") == [], result)
+    expect("clear ... 0 reports no change", result.get("inventory_changes") == [] and "undo_id" not in result, result)
     result = run("clear @s minecraft:coal")
     expect("clear reports -3 coal", "-3 minecraft:coal" in result.get("inventory_changes", []), result)
+    for action, expected, name in [(result, with_coal, "clear"), (given, before, "give")]:
+        _, undo = call(base, token, "/undo", {"undo_id": action.get("undo_id", "")})
+        expect("undo " + name + " restores the exact slots", undo.get("restored_inventory_slots") == 1
+               and not undo.get("partial") and inspect()["inventory"] == expected, undo)
     result = run("say no inventory change")
     expect("say reports an empty change list", result.get("inventory_changes") == [], result)
 

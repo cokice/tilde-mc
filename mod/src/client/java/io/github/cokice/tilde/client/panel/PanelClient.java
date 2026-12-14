@@ -261,7 +261,7 @@ public final class PanelClient {
 				entry.done = true;
 				entry.status = "";
 				entry.undoIds = strings(event, "undo_ids");
-				entry.changedBlocks = Json.getInt(event, "changed_blocks", 0);
+				entry.undoSummary = Json.getString(event, "undo_summary", "");
 				entry.retry = error ? Json.getString(event, "retry", null) : null;
 				MODEL.confirm = null;
 				if (!open) {
@@ -269,7 +269,8 @@ public final class PanelClient {
 					MutableComponent message = Component.literal(ChatOutput.PREFIX).withStyle(ChatFormatting.GOLD)
 						.append(Component.literal(entry.text).withStyle(error ? ChatFormatting.RED : ChatFormatting.WHITE));
 					if (!entry.undoIds.isEmpty()) {
-						message.append(Component.literal(" ")).append(chatButton("[撤销]", "/ai undo " + String.join(" ", entry.undoIds), ChatFormatting.GREEN));
+						message.append(Component.literal(" ")).append(chatButton("[撤销]", "/ai undo " + String.join(" ", entry.undoIds), ChatFormatting.GREEN)
+							.withStyle(s -> s.withHoverEvent(new HoverEvent.ShowText(Component.literal(ChatOutput.undoTooltip(entry.undoSummary))))));
 					}
 					chat(message.append(openButton()));
 				}
@@ -335,7 +336,7 @@ public final class PanelClient {
 		return text;
 	}
 
-	private static Component chatButton(final String label, final String command, final ChatFormatting color) {
+	private static MutableComponent chatButton(final String label, final String command, final ChatFormatting color) {
 		return Component.literal(label).withStyle(s -> s.withColor(color).withBold(true).withClickEvent(new ClickEvent.RunCommand(command)));
 	}
 

@@ -79,6 +79,7 @@ public final class InspectService {
 		rotation.addProperty("pitch", Json.round(player.getXRot()));
 		rotation.addProperty("facing", player.getDirection().getSerializedName());
 		json.add("rotation", rotation);
+		json.addProperty("looking_at", LookTarget.describe(player));
 		json.addProperty("gamemode", player.gameMode().getName());
 		json.addProperty("health", Json.round(player.getHealth()));
 		json.addProperty("max_health", Json.round(player.getMaxHealth()));

@@ -10,6 +10,7 @@ import io.github.cokice.tilde.BridgeException;
 import io.github.cokice.tilde.ClientHooks;
 import io.github.cokice.tilde.Tilde;
 import io.github.cokice.tilde.capture.FeedbackCapture;
+import io.github.cokice.tilde.undo.Snapshot;
 import io.github.cokice.tilde.undo.UndoManager;
 import io.github.cokice.tilde.undo.UndoRecorder;
 import java.util.List;
@@ -170,7 +171,7 @@ public final class CommandService {
 			ResultHolder holder = new ResultHolder();
 			UndoManager undo = this.bridge.undo();
 			java.util.Map<String, Integer> inventoryBefore = executor.player() == null ? null : InventoryDiff.snapshot(executor.player());
-			UndoRecorder recorder = UndoRecorder.begin(config.maxRegionBlocks);
+			UndoRecorder recorder = UndoRecorder.begin(server, config.maxRegionBlocks);
 			String error = null;
 			try {
 				Commands.executeCommandInContext(
@@ -201,11 +202,17 @@ public final class CommandService {
 			}
 			result.addProperty("changed_blocks", recorder.changedBlocks());
 			if (recorder.overflow()) {
-				result.addProperty("undo_unavailable", "More than " + config.maxRegionBlocks + " blocks changed; no undo snapshot was kept");
-			} else if (recorder.changedBlocks() > 0) {
-				String id = undo.nextId();
-				undo.push(recorder.toSnapshot(id, command));
-				result.addProperty("undo_id", id);
+				result.addProperty("undo_unavailable", "方块或新增实体超过 " + config.maxRegionBlocks + "，本次命令未保留撤销记录。");
+			} else {
+				Snapshot snapshot = recorder.toSnapshot(server, undo.nextId(), command, executor.player());
+				if (!snapshot.isEmpty()) {
+					undo.push(snapshot);
+					result.addProperty("undo_id", snapshot.id());
+					result.addProperty("changed_inventory_slots", snapshot.inventorySlots());
+					result.addProperty("spawned_entities", snapshot.spawned().size());
+					result.addProperty("time_changed", !snapshot.clocks().isEmpty());
+					result.addProperty("weather_changed", snapshot.weather() != null);
+				}
 			}
 			JsonObject parsed = CommandAnalysis.describeSuccess(checked);
 			if (feedback == Feedback.NO_TEE) {

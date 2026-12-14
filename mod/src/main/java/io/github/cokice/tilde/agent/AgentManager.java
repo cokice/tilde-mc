@@ -5,6 +5,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import io.github.cokice.tilde.BridgePaths;
 import io.github.cokice.tilde.Tilde;
+import io.github.cokice.tilde.service.LookTarget;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -12,6 +13,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -176,6 +178,8 @@ public final class AgentManager {
 			return false;
 		}
 		session.cancelled.set(false);
+		// Sample before queueing work or opening the conversation file. The player may look away immediately.
+		CompletableFuture<String> live = this.liveState(player);
 		this.threads.submit(() -> {
 			session.worker = Thread.currentThread();
 			// Created here, not on the caller's thread: worldKey() waits for the server thread, which may be the caller.
@@ -184,7 +188,7 @@ public final class AgentManager {
 				if (saved != null) {
 					session.restore(saved);
 				}
-				String state = this.liveState(player);
+				String state = live.join();
 				String message = state == null ? text
 					: text + "\n\n（系统附注：发这条消息时的实时状态。之前对话里的背包、位置等信息可能已经过时，以这里和新的 inspect 为准）\n" + state;
 				Usage used = session.handle(message, this.systemPrompt(player), this.toolSpecs, confirmer, logged);
@@ -252,9 +256,9 @@ public final class AgentManager {
 	 * A short snapshot of the player taken when the message is sent. The player changes the world between messages
 	 * (e.g. /clear), and the model otherwise trusts what earlier tool results said.
 	 */
-	private @Nullable String liveState(final @Nullable String player) {
+	private CompletableFuture<String> liveState(final @Nullable String player) {
 		if (player == null) {
-			return null;
+			return CompletableFuture.completedFuture(null);
 		}
 		try {
 			return this.bridge.onServer(server -> {
@@ -280,10 +284,13 @@ public final class AgentManager {
 					p.getBlockX(), p.getBlockY(), p.getBlockZ(), p.level().dimension().identifier().getPath(),
 					p.gameMode().getName(), p.getHealth(), p.getMaxHealth(), p.getFoodData().getFoodLevel(), used,
 					hand.isEmpty() ? "空" : BuiltInRegistries.ITEM.getKey(hand.getItem()).getPath() + " x" + hand.getCount(),
-					worn.isEmpty() ? "无" : String.join(", ", worn));
-			}).get(5, TimeUnit.SECONDS);
-		} catch (Exception e) {
-			return null;
+					worn.isEmpty() ? "无" : String.join(", ", worn)) + "；准星目标：" + LookTarget.describe(p);
+			}).orTimeout(5, TimeUnit.SECONDS).exceptionally(error -> {
+				Tilde.LOGGER.warn("[AI] cannot read player state", error);
+				return null;
+			});
+		} catch (RuntimeException e) {
+			return CompletableFuture.completedFuture(null);
 		}
 	}
 

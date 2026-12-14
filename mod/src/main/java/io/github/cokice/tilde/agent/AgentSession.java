@@ -70,7 +70,7 @@ public final class AgentSession {
 	final AtomicBoolean busy = new AtomicBoolean();
 	/** The agent thread handling the current request, or null when idle. */
 	volatile @Nullable Thread worker;
-	/** Block-change snapshots made by the last request, for a bare /ai undo. */
+	/** Remaining snapshots from the last request, for a bare /ai undo. */
 	volatile List<String> lastUndoIds = List.of();
 
 	AgentSession(final Tilde bridge, final DeepSeekClient client, final ToolRunner tools) {
@@ -175,7 +175,9 @@ public final class AgentSession {
 				String arguments = Json.getString(function, "arguments", "{}");
 				out.working(activity(name));
 				JsonObject result = this.cancelled.get() ? cancelledResult() : this.tools.call(name, arguments);
-				if (result.has("undo_id")) {
+				if (result.has("undone_id")) {
+					undoIds.remove(result.get("undone_id").getAsString());
+				} else if (result.has("undo_id")) {
 					undoIds.add(result.get("undo_id").getAsString());
 				}
 				out.step(describe(name, arguments), result);
