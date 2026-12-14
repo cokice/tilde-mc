@@ -63,16 +63,17 @@ class ConversationStoreTest {
 	@Test
 	void playerCardsOverrideOnlyTheirOwnModTopicAndSurviveReloads() throws IOException {
 		Path dir = this.root.resolve("notes/mods");
-		var notes = new HashMap<String, Path>();
+		var notes = new HashMap<String, InstalledMods.Note>();
 		InstalledMods.addLocalNotes(notes, dir);
 		Files.writeString(dir.resolve("garden.md"), "花园");
 		Files.writeString(dir.resolve("garden.md.bak"), "old");
 		Files.writeString(dir.resolve("bad name.md"), "invalid");
 		for (int i = 0; i < 2; i++) {
-			notes.put("mods/garden", Path.of("bundled.md"));
+			notes.put("mods/garden", new InstalledMods.Note(Path.of("bundled.md"), false));
 			InstalledMods.addLocalNotes(notes, dir);
 			assertEquals(1, notes.size());
-			assertEquals("花园", Files.readString(notes.get("mods/garden")));
+			assertTrue(notes.get("mods/garden").external());
+			assertEquals("花园", notes.get("mods/garden").body());
 		}
 	}
 }

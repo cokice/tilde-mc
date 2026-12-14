@@ -138,8 +138,10 @@ def read_only_tests(base, token, game_dir):
     result = tool("recipes", {"item": "绝对没有这种东西xyz"})
     expect("recipes: unknown item", result.get("ok") is False, result)
 
-    result = tool("read_notes", {"topic": "mods/worldedit"})
-    expect("read_notes: bundled notes still work and carry no warning", result.get("ok") and "source" not in result, result)
+    for topic, heading in [("mods/worldedit", "# WorldEdit"), ("version_fixes", "# 版本修正清单")]:
+        result = tool("read_notes", {"topic": topic})
+        expect("read_notes: bundled %s returns only the body without a warning" % topic,
+               result.get("ok") and result.get("content", "").startswith(heading) and "source" not in result, result)
     result = tool("read_notes", {})
     expect("read_notes: topics listed", "version_fixes" in result.get("topics", []), result)
 
@@ -408,8 +410,12 @@ def main():
     args = parser.parse_args()
     global WORLD
     WORLD = args.world
-    token = (args.game_dir / "tilde" / "token").read_text(encoding="utf-8").strip()
     base = "http://127.0.0.1:%d" % args.port
+    token_file = args.game_dir / "tilde" / "token"
+    if not token_file.exists():
+        # The server creates the token on its first request, even if that request is rejected.
+        call(base, "initial-probe", "/health")
+    token = token_file.read_text(encoding="utf-8").strip()
 
     read_only_tests(base, token, args.game_dir)
     if args.write:

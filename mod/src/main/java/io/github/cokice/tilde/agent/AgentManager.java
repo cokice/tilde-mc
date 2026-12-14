@@ -17,6 +17,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerPlayer;
@@ -28,6 +30,7 @@ import org.jspecify.annotations.Nullable;
 
 /** Owns the per-player conversations, the agent threads, the search catalog and the once-per-session backup. */
 public final class AgentManager {
+	private static final Pattern PROMPT_FIELD = Pattern.compile("\\{([a-z_]+)\\}");
 	private final Tilde bridge;
 	private final Catalog catalog = new Catalog();
 	private final RecipeBook recipes = new RecipeBook();
@@ -298,13 +301,20 @@ public final class AgentManager {
 			players = info.get("players").getAsString();
 		} catch (Exception ignored) {
 		}
-		return this.promptTemplate
-			.replace("{game_version}", SharedConstants.getCurrentVersion().name())
-			.replace("{mods}", this.installedMods.strip())
-			.replace("{player}", player == null ? "（控制台）" : player)
-			.replace("{world}", world)
-			.replace("{players}", players.isEmpty() ? "无" : players)
-			.replace("{memory}", this.memory.promptSection(this.worldKey(), SharedConstants.getCurrentVersion().name()));
+		String version = SharedConstants.getCurrentVersion().name();
+		return renderPrompt(this.promptTemplate, Map.of(
+			"game_version", version,
+			"mods", this.installedMods.strip(),
+			"player", player == null ? "（控制台）" : player,
+			"world", world,
+			"players", players.isEmpty() ? "无" : players,
+			"memory", this.memory.promptSection(this.worldKey(), version)));
+	}
+
+	/** Only expand fields in the template. A card containing "{memory}" must stay literal. */
+	static String renderPrompt(final String template, final Map<String, String> fields) {
+		return PROMPT_FIELD.matcher(template).replaceAll(match ->
+			Matcher.quoteReplacement(fields.getOrDefault(match.group(1), match.group())));
 	}
 
 	private static JsonArray loadToolSpecs() {

@@ -10,6 +10,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -84,5 +85,38 @@ class InstalledModsTest {
 		Files.writeString(file, "字".repeat(100), StandardCharsets.UTF_8);
 		assertEquals("字".repeat(10), InstalledMods.read(file, 10));
 		assertEquals("字".repeat(100), InstalledMods.read(file, 1000));
+	}
+
+	@Test
+	void descriptionAndBodyAgreeOnTheHeaderLimit(@TempDir final Path dir) throws IOException {
+		Path card = dir.resolve("windows.md");
+		String text = "\uFEFF---\r\ndescription: 说明\r\n" + "#\r\n".repeat(1500) + "---\r\n正文";
+		Files.writeString(card, text);
+		assertEquals("", InstalledMods.description(card));
+		assertEquals(text.substring(1), NoteCard.parse(text).body());
+	}
+
+	@Test
+	void externalCardLimitCountsOnlyBodyCharacters(@TempDir final Path dir) throws IOException {
+		Path file = dir.resolve("test.md");
+		String header = "\uFEFF---\r\ndescription: 说明\r\n---\r\n\r\n";
+		String body = "🧱".repeat(20000);
+		InstalledMods.Note note = new InstalledMods.Note(file, true);
+		Files.writeString(file, header + body);
+		assertEquals(body, note.body());
+		Files.writeString(file, header + body + "尾");
+		assertEquals(body + "…", note.body());
+		assertEquals(body + "尾", new InstalledMods.Note(file, false).body());
+		Files.writeString(file, "字".repeat(20001));
+		assertEquals("字".repeat(20000) + "…", note.body());
+	}
+
+	@Test
+	void cardHintsCannotExpandPromptFields() {
+		String hint = "{player} {world} {memory} $1 \\path";
+		String mods = InstalledMods.format(List.of(new InstalledMods.Row("demo", "Demo", true, hint)));
+		String prompt = AgentManager.renderPrompt("{mods}\n{player} {world} {memory}",
+			Map.of("mods", mods, "player", "Alice", "world", "test", "memory", "记忆"));
+		assertEquals(mods + "\nAlice test 记忆", prompt);
 	}
 }

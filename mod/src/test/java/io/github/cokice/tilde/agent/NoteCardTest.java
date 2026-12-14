@@ -24,6 +24,22 @@ class NoteCardTest {
 	}
 
 	@Test
+	void openingMarkdownRulesDoNotHideLegacyContent() {
+		String text = "---\r\n# 旧卡\r\n第一段\r\n---\r\n第二段";
+		assertEquals(text, NoteCard.parse(text).body());
+	}
+
+	@Test
+	void closingMarkerMustFitInTheRawHeaderEvenWithWindowsNewlines() {
+		String start = "---\r\ndescription: 说明\r\n";
+		String header = start + "x".repeat(NoteCard.MAX_FRONT_MATTER - start.length() - 5) + "\r\n---";
+		assertEquals("说明", NoteCard.parse(header).description());
+		assertEquals("正文", NoteCard.parse(header + "\r\n正文").body());
+		String tooLong = header.replace("说明", "说明文") + "\r\n正文";
+		assertEquals(tooLong, NoteCard.parse(tooLong).body());
+	}
+
+	@Test
 	void anUnclosedBlockIsAllBody() {
 		String text = "---\ndescription: 没有结束行\n# 标题";
 		NoteCard card = NoteCard.parse(text);
@@ -39,7 +55,7 @@ class NoteCardTest {
 
 	@Test
 	void windowsLineEndingsBomAndQuotes() {
-		NoteCard card = NoteCard.parse("﻿---\r\nname: 'create'\r\ndescription: \"机械动力：传送带、齿轮\"\r\n---\r\n正文\r\n");
+		NoteCard card = NoteCard.parse("\uFEFF---\r\nname: 'create'\r\ndescription: \"机械动力：传送带、齿轮\"\r\n---\r\n正文\r\n");
 		assertEquals("create", card.fields().get("name"));
 		assertEquals("机械动力：传送带、齿轮", card.description());
 		assertEquals("正文\n", card.body());
@@ -56,6 +72,15 @@ class NoteCardTest {
 	@Test
 	void multiLineYamlDescriptionsAreNotShownAsAMarker() {
 		assertEquals("", NoteCard.parse("---\ndescription: >\n  第二行\n---\n正文").description());
+		assertEquals("", NoteCard.parse("---\ndescription: |+\n  第二行\n---\n正文").description());
+	}
+
+	@Test
+	void unicodeSeparatorsAndSupplementaryCharactersInHints() {
+		String text = "---\ndescription: 甲\u0085乙\u2028丙\u2029丁\t戊\n---";
+		assertEquals("甲 乙 丙 丁 戊", NoteCard.parse(text).description());
+		String hint = "字".repeat(NoteCard.MAX_DESCRIPTION - 1) + "🧱";
+		assertEquals(hint + "…", NoteCard.parse("---\ndescription: " + hint + "尾\n---").description());
 	}
 
 	@Test
